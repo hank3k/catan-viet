@@ -16,6 +16,10 @@ cùng bạn bè bằng mã phòng / đường link mời.
   sảnh chờ hiển thị người chơi, chủ phòng thêm máy / xóa người / bắt đầu ván.
   Trạng thái đồng bộ qua API + polling, có số phiên bản (version) để tránh
   ghi đè khi hai người hành động cùng lúc. Tải lại trang sẽ tự vào lại phòng.
+- **Nhạc nền YouTube**: nút 🎵 Nhạc nền ở góc dưới bên trái, có sẵn vài
+  danh sách gợi ý (quán rượu trung cổ, lofi, thiên nhiên, lò sưởi) và cho
+  phép dán link video / danh sách phát YouTube của riêng bạn để nghe, chỉnh
+  âm lượng, chuyển bài; danh sách tự chọn được lưu trên trình duyệt.
 - **Bàn cờ chuẩn Catan**: 19 ô lục giác (4 rừng, 3 đồi, 4 đồng cỏ, 4 cánh đồng,
   3 núi, 1 sa mạc), thẻ số 2–12 (không có 7), hai số 6/8 không bao giờ kề nhau,
   9 cảng (4 cảng 3:1, 5 cảng 2:1 theo tài nguyên), 54 đỉnh, 72 cạnh.
