@@ -1,13 +1,11 @@
 "use client";
 import { GameState, Terrain, RESOURCE_LABEL, pips } from "@/lib/game";
 import { RESOURCE_IMAGE } from "@/lib/resourceImages";
+import { TERRAIN_IMAGE } from "@/lib/terrainImages";
 
 const TERRAIN_FILL: Record<Terrain, string> = {
   wood: "#2f7d3a", brick: "#c05a2e", sheep: "#8fce4e",
   wheat: "#e8b93c", ore: "#7d8aa0", desert: "#ecd28a",
-};
-const TERRAIN_ICON: Record<Terrain, string> = {
-  wood: "🌲", brick: "🧱", sheep: "🐑", wheat: "🌾", ore: "⛰️", desert: "🏜️",
 };
 
 export interface BoardProps {
@@ -69,7 +67,7 @@ export default function Board({
         </radialGradient>
         {board.hexes.map((hex) => (
           <clipPath key={`clip-hex-${hex.id}`} id={`clip-hex-${hex.id}`}>
-            <circle cx={hex.x} cy={hex.y - 0.2} r="0.34" />
+            <polygon points={hexPoints(hex.x, hex.y, 0.97)} />
           </clipPath>
         ))}
         {portGroups.filter((g) => g.port.type !== "any").map((g) => (
@@ -91,40 +89,36 @@ export default function Board({
             stroke="#00000033"
             strokeWidth="0.03"
           />
-          {hex.terrain === "desert" ? (
-            <text x={hex.x} y={hex.y - 0.05} textAnchor="middle" fontSize="0.5">
-              {TERRAIN_ICON.desert}
-            </text>
-          ) : (
-            <g>
-              <circle cx={hex.x} cy={hex.y - 0.2} r="0.36" fill="#ffffff55" />
-              <image
-                href={RESOURCE_IMAGE[hex.terrain]}
-                x={hex.x - 0.34} y={hex.y - 0.54} width="0.68" height="0.68"
-                clipPath={`url(#clip-hex-${hex.id})`}
-                preserveAspectRatio="xMidYMid slice"
-              >
-                <title>{RESOURCE_LABEL[hex.terrain]}</title>
-              </image>
-              <circle cx={hex.x} cy={hex.y - 0.2} r="0.34" fill="none" stroke="#ffffffaa" strokeWidth="0.025" />
-            </g>
-          )}
+          <image
+            href={TERRAIN_IMAGE[hex.terrain]}
+            x={hex.x - 1.05} y={hex.y - 1.05} width="2.1" height="2.1"
+            clipPath={`url(#clip-hex-${hex.id})`}
+            preserveAspectRatio="xMidYMid slice"
+            transform={`rotate(${(hex.id * 60) % 360} ${hex.x} ${hex.y})`}
+          >
+            <title>{hex.terrain === "desert" ? "Sa mạc" : RESOURCE_LABEL[hex.terrain]}</title>
+          </image>
+          <polygon
+            points={hexPoints(hex.x, hex.y, 0.97)}
+            fill="none" stroke="#3f2d16" strokeWidth="0.035" opacity="0.55"
+          />
           {hex.number !== null && (
             <g>
+              <circle cx={hex.x + 0.03} cy={hex.y + 0.045} r="0.3" fill="#00000055" />
               <circle
-                cx={hex.x} cy={hex.y + 0.42} r="0.27"
-                fill="#fdf6e0" stroke="#b89b5e" strokeWidth="0.03"
+                cx={hex.x} cy={hex.y} r="0.3"
+                fill="#f7ecd2" stroke="#c9b183" strokeWidth="0.03"
               />
               <text
-                x={hex.x} y={hex.y + 0.47} textAnchor="middle"
-                fontSize="0.3" fontWeight="800"
+                x={hex.x} y={hex.y + 0.07} textAnchor="middle"
+                fontSize="0.32" fontWeight="800"
                 fill={hex.number === 6 || hex.number === 8 ? "#c62828" : "#4a3b1a"}
               >
-                {hex.number}
+                {hex.number}{hex.number === 6 || hex.number === 9 ? "." : ""}
               </text>
               <text
-                x={hex.x} y={hex.y + 0.66} textAnchor="middle"
-                fontSize="0.16" letterSpacing="0.02"
+                x={hex.x} y={hex.y + 0.25} textAnchor="middle"
+                fontSize="0.15" letterSpacing="0.02"
                 fill={hex.number === 6 || hex.number === 8 ? "#c62828" : "#8a744a"}
               >
                 {"•".repeat(pips(hex.number))}
