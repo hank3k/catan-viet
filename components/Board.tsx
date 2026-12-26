@@ -1,5 +1,6 @@
 "use client";
-import { GameState, Terrain, RESOURCE_ICON, pips } from "@/lib/game";
+import { GameState, Terrain, RESOURCE_LABEL, pips } from "@/lib/game";
+import { RESOURCE_IMAGE } from "@/lib/resourceImages";
 
 const TERRAIN_FILL: Record<Terrain, string> = {
   wood: "#2f7d3a", brick: "#c05a2e", sheep: "#8fce4e",
@@ -48,6 +49,21 @@ export default function Board({
           <stop offset="70%" stopColor="#0e5a80" />
           <stop offset="100%" stopColor="#083d5c" />
         </radialGradient>
+        {board.hexes.map((hex) => (
+          <clipPath key={`clip-hex-${hex.id}`} id={`clip-hex-${hex.id}`}>
+            <circle cx={hex.x} cy={hex.y - 0.2} r="0.34" />
+          </clipPath>
+        ))}
+        {board.vertices.filter((v) => v.port && v.port.type !== "any").map((v) => {
+          const len = Math.hypot(v.x, v.y) || 1;
+          const px = v.x + (v.x / len) * 0.62;
+          const py = v.y + (v.y / len) * 0.62;
+          return (
+            <clipPath key={`clip-port-${v.id}`} id={`clip-port-${v.id}`}>
+              <circle cx={px} cy={py - 0.1} r="0.17" />
+            </clipPath>
+          );
+        })}
       </defs>
       <rect x="-5.9" y="-5.5" width="11.8" height="11" fill="url(#sea)" rx="0.4" />
       <circle cx="0" cy="0" r="5.15" fill="none" stroke="#ffffff33" strokeWidth="0.05" />
@@ -62,9 +78,24 @@ export default function Board({
             stroke="#00000033"
             strokeWidth="0.03"
           />
-          <text x={hex.x} y={hex.y - 0.18} textAnchor="middle" fontSize="0.44">
-            {TERRAIN_ICON[hex.terrain]}
-          </text>
+          {hex.terrain === "desert" ? (
+            <text x={hex.x} y={hex.y - 0.05} textAnchor="middle" fontSize="0.5">
+              {TERRAIN_ICON.desert}
+            </text>
+          ) : (
+            <g>
+              <circle cx={hex.x} cy={hex.y - 0.2} r="0.36" fill="#ffffff55" />
+              <image
+                href={RESOURCE_IMAGE[hex.terrain]}
+                x={hex.x - 0.34} y={hex.y - 0.54} width="0.68" height="0.68"
+                clipPath={`url(#clip-hex-${hex.id})`}
+                preserveAspectRatio="xMidYMid slice"
+              >
+                <title>{RESOURCE_LABEL[hex.terrain]}</title>
+              </image>
+              <circle cx={hex.x} cy={hex.y - 0.2} r="0.34" fill="none" stroke="#ffffffaa" strokeWidth="0.025" />
+            </g>
+          )}
           {hex.number !== null && (
             <g>
               <circle
@@ -109,9 +140,18 @@ export default function Board({
           <g key={`port-${v.id}`}>
             <line x1={v.x} y1={v.y} x2={px} y2={py} stroke="#fdf6e0" strokeWidth="0.05" strokeDasharray="0.09 0.07" />
             <circle cx={px} cy={py} r="0.34" fill="#0a3a56" stroke="#fdf6e0" strokeWidth="0.045" />
-            <text x={px} y={py - 0.02} textAnchor="middle" fontSize="0.24">
-              {v.port!.type === "any" ? "⚓" : RESOURCE_ICON[v.port!.type]}
-            </text>
+            {v.port!.type === "any" ? (
+              <text x={px} y={py - 0.02} textAnchor="middle" fontSize="0.24">⚓</text>
+            ) : (
+              <image
+                href={RESOURCE_IMAGE[v.port!.type]}
+                x={px - 0.17} y={py - 0.27} width="0.34" height="0.34"
+                clipPath={`url(#clip-port-${v.id})`}
+                preserveAspectRatio="xMidYMid slice"
+              >
+                <title>Cảng {RESOURCE_LABEL[v.port!.type]}</title>
+              </image>
+            )}
             <text x={px} y={py + 0.24} textAnchor="middle" fontSize="0.19" fontWeight="700" fill="#fdf6e0">
               {v.port!.ratio}:1
             </text>

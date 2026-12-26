@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board from "@/components/Board";
+import ResourceIcon from "@/components/ResourceIcon";
+import DiceOverlay from "@/components/DiceOverlay";
 import {
   GameState, PlayerConfig, Resource, DevCardType, Difficulty, ResourceHand,
-  RESOURCES, RESOURCE_LABEL, RESOURCE_ICON, DEV_LABEL, DEV_DESCRIPTION, COSTS, LIMITS,
+  RESOURCES, RESOURCE_LABEL, DEV_LABEL, DEV_DESCRIPTION, COSTS, LIMITS,
   createGame, current, playerById, totalCards, canAfford, emptyHand, handTotal,
   describeHand, bankRatio, scoreOf, playableDevCards, countRoads, countBuildings,
   validSettlementSpots, validRoadSpots, validCitySpots, validSetupRoadSpots,
@@ -53,6 +55,20 @@ function ModalBox({ title, onClose, children }: {
         {children}
       </div>
     </div>
+  );
+}
+
+function CostIcons({ cost, extra }: { cost: Partial<ResourceHand>; extra?: string }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {RESOURCES.filter((r) => (cost[r] ?? 0) > 0).map((r) => (
+        <span key={r} className="inline-flex items-center gap-0.5" title={`${cost[r]} ${RESOURCE_LABEL[r]}`}>
+          <ResourceIcon resource={r} className="h-5 w-5 rounded-md" />
+          <span className="font-extrabold">×{cost[r]}</span>
+        </span>
+      ))}
+      {extra && <span>{extra}</span>}
+    </span>
   );
 }
 
@@ -633,8 +649,16 @@ export default function Home() {
         </div>
 
         <div className="mt-8 grid gap-4 text-center sm:grid-cols-3">
+          <div className="card p-5">
+            <div className="flex justify-center gap-1.5">
+              {RESOURCES.map((r) => (
+                <ResourceIcon key={r} resource={r} className="h-11 w-11 rounded-xl" />
+              ))}
+            </div>
+            <h3 className="mt-2 font-extrabold">5 loại tài nguyên</h3>
+            <p className="mt-1 text-slate-300">Rừng, đồi, đồng cỏ, cánh đồng và núi sản xuất theo xúc xắc.</p>
+          </div>
           {[
-            ["🌲🧱🐑🌾⛰️", "5 loại tài nguyên", "Rừng, đồi, đồng cỏ, cánh đồng và núi sản xuất theo xúc xắc."],
             ["⚓🤝", "Cảng & giao dịch", "Đổi 4:1 với ngân hàng, ưu đãi tại cảng, hoặc mặc cả với bạn chơi."],
             ["🦹🃏", "Kẻ cướp & thẻ phát triển", "Hiệp sĩ, độc quyền, năm bội thu… và nỗi ám ảnh mang tên số 7."],
           ].map(([icon, title, desc]) => (
@@ -809,7 +833,7 @@ export default function Home() {
   const outgoingOffer = game.tradeOffer?.fromId === myId ? game.tradeOffer : null;
 
   const actionBtn = (
-    label: string, cost: string, enabled: boolean,
+    label: string, cost: React.ReactNode, enabled: boolean,
     onClick: () => void, active = false,
   ) => (
     <button
@@ -828,7 +852,8 @@ export default function Home() {
     <div className="space-y-2">
       {RESOURCES.map((r) => (
         <div key={r} className="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2">
-          <span className="flex-1 font-bold">{RESOURCE_ICON[r]} {RESOURCE_LABEL[r]}</span>
+          <ResourceIcon resource={r} className="h-9 w-9" />
+          <span className="flex-1 font-bold">{RESOURCE_LABEL[r]}</span>
           <button
             className="btn-secondary !px-3 !py-1" disabled={hand[r] <= 0}
             onClick={() => setHand({ ...hand, [r]: hand[r] - 1 })} aria-label={`Giảm ${RESOURCE_LABEL[r]}`}
@@ -846,6 +871,7 @@ export default function Home() {
   return (
     <main className="mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-4">
       {toasts}
+      <DiceOverlay game={game} myId={myId} />
       {/* Thanh trạng thái trên cùng */}
       <header className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-3">
         <span className="text-2xl font-black">CATAN <span className="text-amber-400">VIỆT</span></span>
@@ -866,7 +892,7 @@ export default function Home() {
 
       <div className="grid gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
         {/* Danh sách người chơi */}
-        <aside className="order-2 lg:order-1">
+        <aside className="order-1">
           <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
             {game.players.map((p, idx) => {
               const sc = scoreOf(game, p.id);
@@ -874,7 +900,7 @@ export default function Home() {
               return (
                 <div
                   key={p.id}
-                  className={`card min-w-[210px] flex-1 p-3 ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
+                  className={`card min-w-[235px] flex-1 p-3 lg:min-w-0 ${p.id === myId ? "max-lg:order-first" : ""} ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-2xl">{p.avatar}</span>
@@ -885,6 +911,28 @@ export default function Home() {
                     <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">
                       {p.id === myId ? sc.total : sc.total - sc.victoryCards}⭐
                     </span>
+                  </div>
+                  <div
+                    className="mt-2 grid grid-cols-5 gap-1"
+                    aria-label={`Tài nguyên của ${p.name}`}
+                  >
+                    {RESOURCES.map((r) => (
+                      <div
+                        key={r}
+                        title={`${RESOURCE_LABEL[r]}: ${p.resources[r]}${p.id === myId ? ` · đổi ngân hàng ${bankRatio(game, myId, r)}:1` : ""}`}
+                        className={`rounded-lg px-0.5 py-1 text-center ring-1 ${RESOURCE_BG[r]} ${
+                          p.id === myId ? "ring-2 ring-amber-300/80" : ""
+                        } ${p.resources[r] === 0 ? "opacity-45" : ""}`}
+                      >
+                        <ResourceIcon
+                          resource={r}
+                          className={`mx-auto rounded-md ${p.id === myId ? "h-9 w-9" : "h-7 w-7"}`}
+                        />
+                        <div className={`font-black leading-tight ${p.id === myId ? "text-lg" : "text-base"}`}>
+                          {p.resources[r]}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-slate-200">
                     <span>🏠 {countBuildings(game, p.id, "settlement")}</span>
@@ -911,7 +959,8 @@ export default function Home() {
         </aside>
 
         {/* Bàn cờ */}
-        <section className="card order-1 p-2 sm:p-3 lg:order-2">
+        <section className="card order-2 p-2 sm:p-3">
+          <div className="mx-auto w-full max-w-[680px]">
           <Board
             state={game}
             validVertices={validVertices}
@@ -921,6 +970,7 @@ export default function Home() {
             onEdge={onEdgeClick}
             onHex={onHexClick}
           />
+          </div>
           {effectiveSelection && game.phase === "main" && (
             <div className="flex items-center justify-center gap-3 pb-1 pt-2">
               <span className="font-bold text-amber-200">
@@ -952,13 +1002,13 @@ export default function Home() {
                 disabled={!isMyTurn || game.phase !== "roll"}
                 onClick={() => act((s) => rollDice(s))}
               >🎲 Tung xúc xắc</button>
-              {actionBtn("🛤️ Xây đường", game.freeRoads > 0 ? `Miễn phí (còn ${game.freeRoads})` : "1 Gỗ + 1 Gạch",
+              {actionBtn("🛤️ Xây đường", game.freeRoads > 0 ? `Miễn phí (còn ${game.freeRoads})` : <CostIcons cost={COSTS.road} />,
                 canRoad, () => setSelection(selection === "road" ? null : "road"), effectiveSelection === "road")}
-              {actionBtn("🏠 Xây nhà", "1 Gỗ + 1 Gạch + 1 Cừu + 1 Lúa", canSettlement,
+              {actionBtn("🏠 Xây nhà", <CostIcons cost={COSTS.settlement} />, canSettlement,
                 () => setSelection(selection === "settlement" ? null : "settlement"), effectiveSelection === "settlement")}
-              {actionBtn("🏰 Nâng cấp thành phố", "2 Lúa mì + 3 Quặng", canCity,
+              {actionBtn("🏰 Nâng cấp thành phố", <CostIcons cost={COSTS.city} />, canCity,
                 () => setSelection(selection === "city" ? null : "city"), effectiveSelection === "city")}
-              {actionBtn("🃏 Mua thẻ phát triển", `1 Cừu + 1 Lúa + 1 Quặng · còn ${game.devDeck.length} thẻ`,
+              {actionBtn("🃏 Mua thẻ phát triển", <CostIcons cost={COSTS.devCard} extra={`· còn ${game.devDeck.length} thẻ`} />,
                 canBuyDev, () => act((s) => buyDevCard(s)))}
               {actionBtn("⚓ Đổi với ngân hàng", "Tỷ lệ 4:1, 3:1 hoặc 2:1 tại cảng", inMain,
                 () => setModal("bank"))}
@@ -1020,7 +1070,7 @@ export default function Home() {
       {/* Kho tài nguyên + thẻ phát triển của bạn */}
       <section className="card mt-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-1 font-extrabold">🎒 Kho của bạn</h2>
+          <h2 className="mr-1 font-extrabold">🎒 Thẻ của bạn</h2>
           <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-bold ring-1 ring-white/25">
             {myScore.total}⭐ · 🏠 {myScore.settlements} · 🏰 {myScore.cities}
             {myScore.victoryCards > 0 ? ` · 🃏 ${myScore.victoryCards} điểm bí mật` : ""}
@@ -1031,16 +1081,10 @@ export default function Home() {
             </span>
           )}
         </div>
-        <div className="mt-3 grid grid-cols-5 gap-2">
-          {RESOURCES.map((r) => (
-            <div key={r} className={`rounded-2xl px-2 py-3 text-center ring-2 ${RESOURCE_BG[r]}`}>
-              <div className="text-2xl sm:text-3xl">{RESOURCE_ICON[r]}</div>
-              <div className="text-xs font-extrabold sm:text-sm">{RESOURCE_LABEL[r]}</div>
-              <div className="text-2xl font-black">{me.resources[r]}</div>
-              <div className="text-[11px] font-bold text-white/80">đổi {bankRatio(game, myId, r)}:1</div>
-            </div>
-          ))}
-        </div>
+        <p className="mt-2 text-sm font-semibold text-slate-300">
+          Tài nguyên của bạn hiển thị ngay dưới tên ở danh sách người chơi phía trên
+          (di chuột lên từng loại để xem tỷ lệ đổi với ngân hàng).
+        </p>
         <div className="mt-3">
           <h3 className="mb-2 font-extrabold">🃏 Thẻ phát triển của bạn</h3>
           {devCounts.length === 0 ? (
@@ -1140,7 +1184,7 @@ export default function Home() {
                 key={r} onClick={() => setBankGive(r)}
                 className={`rounded-xl px-1 py-2 text-center ring-2 ${bankGive === r ? "bg-amber-400/30 ring-amber-400" : "bg-white/10 ring-transparent"}`}
               >
-                <div className="text-xl">{RESOURCE_ICON[r]}</div>
+                <ResourceIcon resource={r} className="mx-auto h-10 w-10" />
                 <div className="text-xs font-extrabold">{RESOURCE_LABEL[r]}</div>
                 <div className="text-xs font-bold text-slate-300">
                   có {me.resources[r]} · {bankRatio(game, myId, r)}:1
@@ -1155,7 +1199,7 @@ export default function Home() {
                 key={r} onClick={() => setBankGet(r)} disabled={r === bankGive}
                 className={`rounded-xl px-1 py-2 text-center ring-2 disabled:opacity-30 ${bankGet === r ? "bg-amber-400/30 ring-amber-400" : "bg-white/10 ring-transparent"}`}
               >
-                <div className="text-xl">{RESOURCE_ICON[r]}</div>
+                <ResourceIcon resource={r} className="mx-auto h-10 w-10" />
                 <div className="text-xs font-extrabold">{RESOURCE_LABEL[r]}</div>
               </button>
             ))}
@@ -1210,7 +1254,7 @@ export default function Home() {
                 onClick={() => setYearPicks([...yearPicks, r])}
                 className="rounded-xl bg-white/10 px-1 py-3 text-center ring-1 ring-white/25 hover:bg-white/20 disabled:opacity-40"
               >
-                <div className="text-2xl">{RESOURCE_ICON[r]}</div>
+                <ResourceIcon resource={r} className="mx-auto h-12 w-12" />
                 <div className="text-xs font-extrabold">{RESOURCE_LABEL[r]}</div>
                 {yearPicks.filter((x) => x === r).length > 0 && (
                   <div className="font-black text-amber-300">×{yearPicks.filter((x) => x === r).length}</div>
@@ -1244,7 +1288,7 @@ export default function Home() {
                 }}
                 className="rounded-xl bg-white/10 px-1 py-3 text-center ring-1 ring-white/25 hover:bg-white/20"
               >
-                <div className="text-2xl">{RESOURCE_ICON[r]}</div>
+                <ResourceIcon resource={r} className="mx-auto h-12 w-12" />
                 <div className="text-xs font-extrabold">{RESOURCE_LABEL[r]}</div>
               </button>
             ))}

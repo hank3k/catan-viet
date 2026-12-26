@@ -2,6 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 
+interface SearchResult {
+  videoId: string;
+  title: string;
+  channel: string;
+  duration: string;
+  thumbnail: string;
+}
+
 type Track = {
   id: string; // mã duy nhất trong danh sách
   title: string;
@@ -79,7 +87,46 @@ export default function MusicPlayer() {
   const [linkInput, setLinkInput] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [error, setError] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  // Tìm nhạc trực tiếp (debounce 450ms, hủy yêu cầu cũ)
+  useEffect(() => {
+    const q = searchInput.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      setSearchError("");
+      setSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(`/api/music/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        setSearchResults(Array.isArray(data.results) ? data.results : []);
+        setSearchError(typeof data.error === "string" ? data.error : "");
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") {
+          setSearchResults([]);
+          setSearchError("Tìm kiếm nhạc đang tạm thời không dùng được. Bạn vẫn có thể dán link YouTube ở mục bên dưới.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchInput]);
 
   // Khôi phục danh sách tự chọn + âm lượng đã lưu
   useEffect(() => {
@@ -154,6 +201,32 @@ export default function MusicPlayer() {
     playTrack(track);
   }
 
+  function playSearchResult(result: SearchResult) {
+    playTrack({
+      id: `search-${result.videoId}`,
+      title: result.title,
+      kind: "video",
+      youtubeId: result.videoId,
+    });
+  }
+
+  function saveSearchResult(result: SearchResult) {
+    if (customTracks.some((t) => t.kind === "video" && t.youtubeId === result.videoId)) {
+      setSavedNotice("Bài này đã có trong danh sách của bạn.");
+      return;
+    }
+    setCustomTracks((prev) => [
+      ...prev,
+      {
+        id: `custom-${Date.now()}`,
+        title: result.title,
+        kind: "video" as const,
+        youtubeId: result.videoId,
+      },
+    ]);
+    setSavedNotice("Đã thêm vào danh sách của bạn ✓");
+  }
+
   function removeCustom(id: string) {
     setCustomTracks((prev) => prev.filter((t) => t.id !== id));
     if (current?.id === id) {
@@ -183,7 +256,7 @@ export default function MusicPlayer() {
       )}
 
       {open && (
-        <div className="mb-3 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-slate-900/95 p-4 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur">
+        <div className="mb-3 max-h-[85vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl bg-slate-900/95 p-4 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-base font-extrabold">🎵 Nhạc nền</h2>
             <button
@@ -236,6 +309,63 @@ export default function MusicPlayer() {
             onChange={(e) => setVolume(Number(e.target.value))}
             className="mb-3 w-full accent-amber-500"
           />
+
+          <h3 className="mb-1 text-sm font-extrabold text-slate-200">🔎 Tìm bài hát</h3>
+          <div className="relative mb-2">
+            <input
+              className="w-full rounded-full bg-white/10 py-2.5 pl-4 pr-10 text-sm placeholder:text-slate-400 ring-1 ring-white/20 outline-none focus:ring-2 focus:ring-amber-400"
+              placeholder="Tìm bài hát, ca sĩ, thể loại…"
+              value={searchInput}
+              onChange={(e) => { setSearchInput(e.target.value); setSavedNotice(""); }}
+              aria-label="Tìm bài hát trên YouTube"
+            />
+            {searchInput && (
+              <button
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/10 px-2 py-0.5 text-sm hover:bg-white/25"
+                onClick={() => setSearchInput("")}
+                aria-label="Xóa từ khóa tìm kiếm"
+              >✕</button>
+            )}
+          </div>
+          {searching && <p className="mb-2 text-sm font-semibold text-slate-300">Đang tìm nhạc…</p>}
+          {searchError && !searching && (
+            <p className="mb-2 text-sm font-semibold text-amber-200">{searchError}</p>
+          )}
+          {savedNotice && <p className="mb-2 text-sm font-semibold text-emerald-300">{savedNotice}</p>}
+          {searchResults.length > 0 && (
+            <ul className="mb-3 max-h-64 space-y-1 overflow-y-auto pr-1">
+              {searchResults.map((result) => (
+                <li key={result.videoId} className="flex items-center gap-2 rounded-xl bg-white/5 p-1.5 hover:bg-white/10">
+                  <button
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    onClick={() => playSearchResult(result)}
+                    title={`Phát: ${result.title}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={result.thumbnail}
+                      alt=""
+                      loading="lazy"
+                      className="h-11 w-[4.5rem] shrink-0 rounded-lg object-cover ring-1 ring-white/20"
+                    />
+                    <span className="min-w-0">
+                      <span className="line-clamp-2 text-sm font-bold leading-snug">{result.title}</span>
+                      <span className="block truncate text-xs text-slate-400">
+                        {result.channel}{result.duration ? ` · ${result.duration}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-lg text-amber-300">▶</span>
+                  </button>
+                  <button
+                    className="shrink-0 rounded-full bg-white/10 px-2.5 py-1.5 text-sm font-extrabold hover:bg-emerald-600"
+                    onClick={() => saveSearchResult(result)}
+                    title="Thêm vào danh sách của tôi"
+                    aria-label={`Thêm ${result.title} vào danh sách của tôi`}
+                  >＋</button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <h3 className="mb-1 text-sm font-extrabold text-slate-200">Danh sách nhạc</h3>
           <ul className="mb-3 max-h-44 space-y-1 overflow-y-auto pr-1">

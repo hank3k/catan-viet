@@ -16,10 +16,18 @@ cùng bạn bè bằng mã phòng / đường link mời.
   sảnh chờ hiển thị người chơi, chủ phòng thêm máy / xóa người / bắt đầu ván.
   Trạng thái đồng bộ qua API + polling, có số phiên bản (version) để tránh
   ghi đè khi hai người hành động cùng lúc. Tải lại trang sẽ tự vào lại phòng.
-- **Nhạc nền YouTube**: nút 🎵 Nhạc nền ở góc dưới bên trái, có sẵn vài
-  danh sách gợi ý (quán rượu trung cổ, lofi, thiên nhiên, lò sưởi) và cho
-  phép dán link video / danh sách phát YouTube của riêng bạn để nghe, chỉnh
-  âm lượng, chuyển bài; danh sách tự chọn được lưu trên trình duyệt.
+- **Nhạc nền YouTube**: nút 🎵 Nhạc nền ở góc dưới bên trái, tìm bài hát trực
+  tiếp theo tên/ca sĩ (có ảnh bìa, kênh, thời lượng), bấm là phát hoặc thêm
+  vào danh sách của bạn; có sẵn vài danh sách gợi ý (quán rượu trung cổ,
+  lofi, thiên nhiên, lò sưởi) và vẫn dán được link video / danh sách phát
+  YouTube. Tìm kiếm chạy phía máy chủ qua `/api/music/search`, dùng
+  `YOUTUBE_API_KEY` nếu có, không có khóa vẫn tìm được. Danh sách tự chọn
+  được lưu trên trình duyệt.
+- **Xúc xắc giữa màn hình**: mỗi lượt tung, hai viên xúc xắc lớn lăn giữa
+  màn hình rồi hiện tổng điểm thật to (ra 7 hiện đỏ kèm kẻ cướp), tự ẩn sau
+  khoảng 2 giây và không chặn thao tác.
+- **Tài nguyên dưới tên người chơi**: hàng 5 tài nguyên (ảnh 3D + số lượng)
+  nằm ngay dưới tên mỗi người chơi, luôn nhìn thấy không cần cuộn trang.
 - **Bàn cờ chuẩn Catan**: 19 ô lục giác (4 rừng, 3 đồi, 4 đồng cỏ, 4 cánh đồng,
   3 núi, 1 sa mạc), thẻ số 2–12 (không có 7), hai số 6/8 không bao giờ kề nhau,
   9 cảng (4 cảng 3:1, 5 cảng 2:1 theo tài nguyên), 54 đỉnh, 72 cạnh.

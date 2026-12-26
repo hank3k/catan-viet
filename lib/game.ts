@@ -86,6 +86,8 @@ export interface GameState {
   setupPhase: "settlement" | "road";
   lastSetupVertex: number | null;
   dice: [number, number] | null;
+  /** Bộ đếm lượt tung xúc xắc (tùy chọn để tương thích ván đã lưu cũ). */
+  diceRollId?: number;
   robberHexId: number;
   robberReturnPhase: "roll" | "main";
   stealCandidates: string[];
@@ -269,7 +271,7 @@ export function createGame(configs: PlayerConfig[], seed?: number): GameState {
     board, players, buildings: {}, roads: {},
     currentPlayer: 0, phase: "setup",
     setupOrder, setupStep: 0, setupPhase: "settlement", lastSetupVertex: null,
-    dice: null, robberHexId: desert.id, robberReturnPhase: "main",
+    dice: null, diceRollId: 0, robberHexId: desert.id, robberReturnPhase: "main",
     stealCandidates: [], pendingDiscards: {},
     devDeck: createDevDeck(rng), devPlayedThisTurn: false, freeRoads: 0,
     tradeOffer: null, turnNumber: 1, winnerId: null,
@@ -539,6 +541,7 @@ export function rollDice(state: GameState, dice?: [number, number]): GameState {
     1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6),
   ];
   s.dice = d;
+  s.diceRollId = (s.diceRollId ?? 0) + 1;
   const sum = d[0] + d[1];
   const p = current(s);
   addLog(s, `🎲 ${p.name} tung được ${d[0]} + ${d[1]} = ${sum}.`);

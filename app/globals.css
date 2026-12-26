@@ -39,6 +39,48 @@ body {
 }
 .dice-pop { animation: dice-pop 0.45s ease-out; }
 
+/* ----- Xúc xắc giữa màn hình ----- */
+.dice-overlay-bg {
+  background: radial-gradient(560px 420px at 50% 50%, rgba(2, 20, 36, 0.55), rgba(2, 20, 36, 0.12) 70%, transparent);
+}
+.dice-3d {
+  width: clamp(96px, 22vw, 140px);
+  height: clamp(96px, 22vw, 140px);
+  border-radius: 22%;
+  background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 45%, #cbd5e1 100%);
+  box-shadow:
+    inset 0 -10px 18px rgba(100, 116, 139, 0.45),
+    inset 0 8px 14px rgba(255, 255, 255, 0.95),
+    inset -8px 0 16px rgba(148, 163, 184, 0.35),
+    0 24px 38px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(15, 23, 42, 0.25);
+}
+@keyframes dice-roll {
+  0% { transform: translateY(-46vh) rotate(-260deg) scale(0.6); }
+  35% { transform: translateY(2vh) rotate(120deg) scale(1.08); }
+  55% { transform: translateY(-7vh) rotate(230deg) scale(0.96); }
+  75% { transform: translateY(0) rotate(320deg) scale(1.04); }
+  100% { transform: translateY(0) rotate(360deg) scale(1); }
+}
+.dice-rolling { animation: dice-roll 0.9s cubic-bezier(0.22, 0.9, 0.32, 1) both; }
+@keyframes dice-land {
+  0% { transform: scale(1.14) rotate(-3deg); }
+  55% { transform: scale(0.97) rotate(2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.dice-landed { animation: dice-land 0.35s ease-out both; }
+@keyframes dice-total-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  55% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.dice-total-pop { animation: dice-total-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .dice-rolling, .dice-landed, .dice-total-pop, .dice-pop, .float-slow {
+    animation: none;
+  }
+}
+
 @keyframes float-slow {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }
