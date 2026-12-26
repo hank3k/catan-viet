@@ -75,8 +75,17 @@ body {
   100% { transform: scale(1); opacity: 1; }
 }
 .dice-total-pop { animation: dice-total-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+/* ----- Thẻ phát triển vừa mua ----- */
+@keyframes dev-card-pop {
+  0% { transform: rotateY(90deg) scale(0.55) translateY(24px); opacity: 0; }
+  22% { transform: rotateY(0deg) scale(1.06) translateY(0); opacity: 1; }
+  32% { transform: rotateY(0deg) scale(1); opacity: 1; }
+  85% { transform: rotateY(0deg) scale(1) translateY(0); opacity: 1; }
+  100% { transform: rotateY(0deg) scale(0.94) translateY(10px); opacity: 0; }
+}
+.dev-card-pop { animation: dev-card-pop 2.4s cubic-bezier(0.2, 1.2, 0.35, 1) both; transform-style: preserve-3d; }
 @media (prefers-reduced-motion: reduce) {
-  .dice-rolling, .dice-landed, .dice-total-pop, .dice-pop, .float-slow {
+  .dice-rolling, .dice-landed, .dice-total-pop, .dice-pop, .float-slow, .dev-card-pop {
     animation: none;
   }
 }

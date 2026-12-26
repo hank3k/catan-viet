@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board from "@/components/Board";
 import ResourceIcon from "@/components/ResourceIcon";
 import DiceOverlay from "@/components/DiceOverlay";
+import Avatar from "@/components/Avatar";
+import DevCardOverlay, { DEV_META } from "@/components/DevCardOverlay";
+import { MEME_AVATARS } from "@/lib/avatarImages";
 import {
   GameState, PlayerConfig, Resource, DevCardType, Difficulty, ResourceHand,
   RESOURCES, RESOURCE_LABEL, DEV_LABEL, DEV_DESCRIPTION, COSTS, LIMITS,
@@ -16,7 +19,6 @@ import {
 import { aiStep, aiAcceptsTrade, aiPendingDiscard } from "@/lib/ai";
 import type { Room } from "@/lib/rooms";
 
-const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦉", "🐺", "🐯", "🐰"];
 const COLORS = [
   { value: "#e11d48", label: "Đỏ" },
   { value: "#2563eb", label: "Xanh dương" },
@@ -125,7 +127,9 @@ function RulesContent() {
         </ul>
         <p className="mt-1">Mỗi lượt chỉ chơi được 1 thẻ, và không chơi thẻ vừa mua trong cùng lượt.
           Thẻ được chơi bất cứ lúc nào trong lượt của bạn, kể cả trước khi tung xúc xắc
-          (ví dụ chơi Hiệp sĩ để đuổi kẻ cướp khỏi ô của mình).</p>
+          (ví dụ chơi Hiệp sĩ để đuổi kẻ cướp khỏi ô của mình). Tài nguyên của bạn chỉ mình
+          bạn thấy chi tiết; với đối thủ, bạn chỉ thấy tổng số thẻ tài nguyên và số thẻ
+          phát triển úp của họ.</p>
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🛤️ Đường dài nhất</h3>
@@ -142,7 +146,7 @@ function RulesContent() {
 export default function Home() {
   const [screen, setScreen] = useState<Screen>("home");
   const [name, setName] = useState("");
-  const [avatar, setAvatar] = useState(AVATARS[0]);
+  const [avatar, setAvatar] = useState(MEME_AVATARS[0].id);
   const [color, setColor] = useState(COLORS[0].value);
   const [joinCode, setJoinCode] = useState("");
   const [aiCount, setAiCount] = useState(4);
@@ -190,7 +194,8 @@ export default function Home() {
       const profile = JSON.parse(localStorage.getItem("catan-profile") ?? "null");
       if (profile) {
         setName(profile.name ?? "");
-        setAvatar(profile.avatar ?? AVATARS[0]);
+        // Hồ sơ cũ lưu emoji hình thú thì tự chuyển sang meme đầu tiên.
+        setAvatar(MEME_AVATARS.some((a) => a.id === profile.avatar) ? profile.avatar : MEME_AVATARS[0].id);
         setColor(profile.color ?? COLORS[0].value);
       }
       setHasSavedGame(Boolean(localStorage.getItem("catan-ai-game")));
@@ -393,7 +398,8 @@ export default function Home() {
     const configs: PlayerConfig[] = [
       { id: "human", name: displayName, avatar, color, isAI: false },
       ...Array.from({ length: aiCount - 1 }, (_, i) => ({
-        id: `ai-${i}`, name: AI_NAMES[i], avatar: "🤖",
+        id: `ai-${i}`, name: AI_NAMES[i],
+        avatar: MEME_AVATARS.filter((a) => a.id !== avatar)[i % (MEME_AVATARS.length - 1)].id,
         color: others[i], isAI: true, difficulty: aiDifficulty,
       })),
     ];
@@ -533,9 +539,9 @@ export default function Home() {
 
   const previewGame = useMemo(
     () => createGame([
-      { id: "a", name: "A", avatar: "🦊", color: COLORS[0].value, isAI: true },
-      { id: "b", name: "B", avatar: "🐼", color: COLORS[1].value, isAI: true },
-      { id: "c", name: "C", avatar: "🦁", color: COLORS[2].value, isAI: true },
+      { id: "a", name: "A", avatar: "meme-1", color: COLORS[0].value, isAI: true },
+      { id: "b", name: "B", avatar: "meme-2", color: COLORS[1].value, isAI: true },
+      { id: "c", name: "C", avatar: "meme-3", color: COLORS[2].value, isAI: true },
     ], 7),
     [],
   );
@@ -566,13 +572,18 @@ export default function Home() {
         />
       </div>
       <div>
-        <span className="label">Hình đại diện</span>
+        <span className="label">Hình đại diện meme</span>
         <div className="flex flex-wrap gap-2">
-          {AVATARS.map((a) => (
+          {MEME_AVATARS.map((a) => (
             <button
-              key={a} onClick={() => setAvatar(a)} aria-label={`Chọn hình ${a}`}
-              className={`rounded-xl px-3 py-2 text-2xl ring-2 transition ${avatar === a ? "bg-amber-400/30 ring-amber-400" : "bg-white/10 ring-transparent hover:bg-white/20"}`}
-            >{a}</button>
+              key={a.id} onClick={() => setAvatar(a.id)}
+              aria-label={`Chọn hình đại diện ${a.label}`} title={a.label}
+              aria-pressed={avatar === a.id}
+              className={`flex w-[76px] flex-col items-center gap-1 rounded-xl px-2 py-2 ring-2 transition ${avatar === a.id ? "bg-amber-400/30 ring-amber-400" : "bg-white/10 ring-transparent hover:bg-white/20"}`}
+            >
+              <Avatar avatar={a.id} label={a.label} className="h-12 w-12" />
+              <span className="text-center text-[11px] font-bold leading-tight">{a.label}</span>
+            </button>
           ))}
         </div>
       </div>
@@ -753,7 +764,7 @@ export default function Home() {
           <ul className="space-y-2">
             {room?.players.map((p) => (
               <li key={p.id} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3">
-                <span className="text-2xl">{p.avatar}</span>
+                <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="h-10 w-10" />
                 <span className="h-4 w-4 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
                 <span className="flex-1 font-bold">
                   {p.name}
@@ -824,7 +835,6 @@ export default function Home() {
     );
   }
 
-  const myScore = scoreOf(game, myId);
   const inMain = isMyTurn && game.phase === "main";
   const canRoad = (inMain || (isMyTurn && game.phase === "roll" && game.freeRoads > 0)) &&
     countRoads(game, myId) < LIMITS.road &&
@@ -838,6 +848,17 @@ export default function Home() {
   const devCounts = (Object.keys(DEV_LABEL) as DevCardType[]).map((type) => ({
     type, count: me.devCards.filter((c) => c.type === type).length,
   })).filter((d) => d.count > 0);
+  const playDev = (type: DevCardType) => {
+    if (type === "knight" || type === "roadBuilding") {
+      const next = act((s) => playDevCard(s, type));
+      if (next && type === "roadBuilding") setSelection("road");
+    } else if (type === "yearOfPlenty") {
+      setYearPicks([]);
+      setModal("devYear");
+    } else if (type === "monopoly") {
+      setModal("devMonopoly");
+    }
+  };
   const discardRequired = game.pendingDiscards[myId] ?? 0;
   const incomingOffer = game.tradeOffer?.toId === myId ? game.tradeOffer : null;
   const outgoingOffer = game.tradeOffer?.fromId === myId ? game.tradeOffer : null;
@@ -882,6 +903,7 @@ export default function Home() {
     <main className="mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-4">
       {toasts}
       <DiceOverlay game={game} myId={myId} />
+      <DevCardOverlay game={game} myId={myId} />
       {/* Thanh trạng thái trên cùng */}
       <header className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-3">
         <span className="text-2xl font-black">CATAN <span className="text-amber-400">VIỆT</span></span>
@@ -913,43 +935,87 @@ export default function Home() {
                   className={`card min-w-[235px] flex-1 p-3 lg:min-w-0 ${p.id === myId ? "max-lg:order-first" : ""} ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-2xl">{p.avatar}</span>
+                    <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="h-10 w-10" />
                     <span className="h-4 w-4 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
                     <span className="flex-1 truncate font-extrabold">
-                      {p.name}{p.id === myId ? " (bạn)" : ""}{p.isAI ? " 🤖" : ""}
+                      {p.name}{p.id === myId ? " (bạn)" : ""}{p.isAI ? " (máy)" : ""}
                     </span>
                     <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">
                       {p.id === myId ? sc.total : sc.total - sc.victoryCards}⭐
                     </span>
                   </div>
-                  <div
-                    className="mt-2 grid grid-cols-5 gap-1"
-                    aria-label={`Tài nguyên của ${p.name}`}
-                  >
-                    {RESOURCES.map((r) => (
-                      <div
-                        key={r}
-                        title={`${RESOURCE_LABEL[r]}: ${p.resources[r]}${p.id === myId ? ` · đổi ngân hàng ${bankRatio(game, myId, r)}:1` : ""}`}
-                        className={`rounded-lg px-0.5 py-1 text-center ring-1 ${RESOURCE_BG[r]} ${
-                          p.id === myId ? "ring-2 ring-amber-300/80" : ""
-                        } ${p.resources[r] === 0 ? "opacity-45" : ""}`}
-                      >
-                        <ResourceIcon
-                          resource={r}
-                          className={`mx-auto rounded-md ${p.id === myId ? "h-9 w-9" : "h-7 w-7"}`}
-                        />
-                        <div className={`font-black leading-tight ${p.id === myId ? "text-lg" : "text-base"}`}>
-                          {p.resources[r]}
-                        </div>
+                  {p.id === myId ? (
+                    <>
+                      <div className="mt-2 grid grid-cols-5 gap-1" aria-label="Tài nguyên của bạn">
+                        {RESOURCES.map((r) => (
+                          <div
+                            key={r}
+                            title={`${RESOURCE_LABEL[r]}: ${p.resources[r]} · đổi ngân hàng ${bankRatio(game, myId, r)}:1`}
+                            className={`rounded-lg px-0.5 py-1 text-center ring-2 ring-amber-300/80 ${RESOURCE_BG[r]} ${p.resources[r] === 0 ? "opacity-45" : ""}`}
+                          >
+                            <ResourceIcon resource={r} className="mx-auto h-9 w-9 rounded-md" />
+                            <div className="text-lg font-black leading-tight">{p.resources[r]}</div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                      {totalCards(p) > 7 && (
+                        <p className="mt-1.5 rounded-lg bg-rose-500/25 px-2 py-1 text-xs font-extrabold text-rose-100 ring-1 ring-rose-300/40">
+                          ⚠️ {totalCards(p)} thẻ — ra 7 sẽ phải bỏ {Math.floor(totalCards(p) / 2)} thẻ
+                        </p>
+                      )}
+                      <div className="mt-2" aria-label="Thẻ phát triển của bạn">
+                        {devCounts.length === 0 ? (
+                          <p className="text-xs font-semibold text-slate-400">🃏 Chưa có thẻ phát triển</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {devCounts.map(({ type, count }) => {
+                              const canPlay = type !== "victoryPoint" && isMyTurn && playable.includes(type);
+                              const reason = type === "victoryPoint"
+                                ? "Điểm bí mật, tự động tính vào điểm của bạn"
+                                : !isMyTurn
+                                  ? "Chỉ chơi được trong lượt của bạn"
+                                  : game.devPlayedThisTurn
+                                    ? "Bạn đã chơi 1 thẻ phát triển trong lượt này"
+                                    : "Thẻ vừa mua, lượt sau mới chơi được";
+                              return (
+                                <button
+                                  key={type}
+                                  disabled={!canPlay}
+                                  onClick={() => playDev(type)}
+                                  title={`${DEV_LABEL[type]}: ${DEV_DESCRIPTION[type]}${canPlay ? " — bấm để chơi thẻ" : ` (${reason})`}`}
+                                  aria-label={`Thẻ ${DEV_LABEL[type]} × ${count}${canPlay ? ", bấm để chơi" : `, ${reason}`}`}
+                                  className={`rounded-xl px-2.5 py-1.5 text-sm font-extrabold ring-1 transition ${DEV_META[type].chip} ${canPlay ? "cursor-pointer text-white" : "cursor-not-allowed text-white/60 opacity-60"}`}
+                                >
+                                  {DEV_META[type].icon} {DEV_META[type].short} ×{count}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {isMyTurn && (game.phase === "roll" || game.phase === "main") && game.devPlayedThisTurn && devCounts.length > 0 && (
+                          <p className="mt-1 text-xs font-semibold text-slate-400">
+                            Đã chơi 1 thẻ phát triển trong lượt này.
+                          </p>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      className="mt-2 flex flex-wrap gap-1.5 text-sm font-bold"
+                      aria-label={`Tổng số thẻ của ${p.name}`}
+                    >
+                      <span className="rounded-lg bg-white/10 px-2.5 py-1 ring-1 ring-white/20">
+                        🎴 {totalCards(p)} thẻ tài nguyên
+                      </span>
+                      <span className="rounded-lg bg-white/10 px-2.5 py-1 ring-1 ring-white/20">
+                        🃏 {p.devCards.length} thẻ phát triển úp
+                      </span>
+                    </div>
+                  )}
                   <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-slate-200">
                     <span>🏠 {countBuildings(game, p.id, "settlement")}</span>
                     <span>🏰 {countBuildings(game, p.id, "city")}</span>
                     <span>🛤️ {countRoads(game, p.id)}</span>
-                    <span>🎴 {totalCards(p)} thẻ</span>
-                    <span>🃏 {p.devCards.length}</span>
                     <span>⚔️ {p.knightsPlayed}</span>
                   </div>
                   {(sc.hasLongestRoad || sc.hasLargestArmy) && (
@@ -1063,7 +1129,8 @@ export default function Home() {
                     const target = playerById(game, id);
                     return (
                       <button key={id} className="btn-primary" onClick={() => act((s) => stealFrom(s, id))}>
-                        {target.avatar} {target.name} ({totalCards(target)} thẻ)
+                        <Avatar avatar={target.avatar} label={`Ảnh đại diện của ${target.name}`} className="h-7 w-7" />
+                        {target.name} ({totalCards(target)} thẻ)
                       </button>
                     );
                   })}
@@ -1082,63 +1149,6 @@ export default function Home() {
           </div>
         </aside>
       </div>
-
-      {/* Kho tài nguyên + thẻ phát triển của bạn */}
-      <section className="card mt-3 p-3 sm:p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-1 font-extrabold">🎒 Thẻ của bạn</h2>
-          <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-bold ring-1 ring-white/25">
-            {myScore.total}⭐ · 🏠 {myScore.settlements} · 🏰 {myScore.cities}
-            {myScore.victoryCards > 0 ? ` · 🃏 ${myScore.victoryCards} điểm bí mật` : ""}
-          </span>
-          {totalCards(me) > 7 && (
-            <span className="rounded-full bg-rose-500/30 px-3 py-1 text-sm font-extrabold ring-1 ring-rose-300/50">
-              ⚠️ {totalCards(me)} thẻ — ra 7 sẽ phải bỏ {Math.floor(totalCards(me) / 2)} thẻ
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-sm font-semibold text-slate-300">
-          Tài nguyên của bạn hiển thị ngay dưới tên ở danh sách người chơi phía trên
-          (di chuột lên từng loại để xem tỷ lệ đổi với ngân hàng).
-        </p>
-        <div className="mt-3">
-          <h3 className="mb-2 font-extrabold">🃏 Thẻ phát triển của bạn</h3>
-          {devCounts.length === 0 ? (
-            <p className="font-medium text-slate-300">Bạn chưa có thẻ phát triển nào.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {devCounts.map(({ type, count }) => (
-                <div key={type} className="rounded-2xl bg-white/10 p-3 ring-1 ring-white/25">
-                  <p className="font-extrabold">{DEV_LABEL[type]} × {count}</p>
-                  <p className="mt-0.5 max-w-[240px] text-sm text-slate-300">{DEV_DESCRIPTION[type]}</p>
-                  {type !== "victoryPoint" && (
-                    <button
-                      className="btn-primary mt-2 !px-3 !py-1.5 text-sm"
-                      disabled={!isMyTurn || !playable.includes(type)}
-                      onClick={() => {
-                        if (type === "knight" || type === "roadBuilding") {
-                          const next = act((s) => playDevCard(s, type));
-                          if (next && type === "roadBuilding") setSelection("road");
-                        } else if (type === "yearOfPlenty") {
-                          setYearPicks([]);
-                          setModal("devYear");
-                        } else if (type === "monopoly") {
-                          setModal("devMonopoly");
-                        }
-                      }}
-                    >Chơi thẻ</button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {isMyTurn && (game.phase === "roll" || game.phase === "main") && game.devPlayedThisTurn && (
-            <p className="mt-2 text-sm font-semibold text-slate-300">
-              Bạn đã chơi 1 thẻ phát triển trong lượt này.
-            </p>
-          )}
-        </div>
-      </section>
 
       {/* ---------- Các hộp thoại trong trận ---------- */}
       {modal === "rules" && (
@@ -1166,7 +1176,7 @@ export default function Home() {
       {incomingOffer && (
         <ModalBox title="🤝 Đề xuất giao dịch">
           <p className="text-lg font-semibold leading-relaxed">
-            {playerById(game, incomingOffer.fromId).avatar}{" "}
+            <Avatar avatar={playerById(game, incomingOffer.fromId).avatar} label={`Ảnh đại diện của ${playerById(game, incomingOffer.fromId).name}`} className="mr-1 inline-block h-8 w-8 align-middle" />
             <b>{playerById(game, incomingOffer.fromId).name}</b> muốn đổi{" "}
             <b className="text-amber-300">{describeHand(incomingOffer.give)}</b> để lấy{" "}
             <b className="text-amber-300">{describeHand(incomingOffer.get)}</b> của bạn.
@@ -1238,7 +1248,7 @@ export default function Home() {
           >
             {game.players.filter((p) => p.id !== myId).map((p) => (
               <option key={p.id} value={p.id} className="text-slate-900">
-                {p.avatar} {p.name}{p.isAI ? " (máy)" : ""} — {totalCards(p)} thẻ
+                {p.name}{p.isAI ? " (máy)" : ""} — {totalCards(p)} thẻ tài nguyên, {p.devCards.length} thẻ phát triển úp
               </option>
             ))}
           </select>
@@ -1314,7 +1324,7 @@ export default function Home() {
       {game.phase === "gameover" && game.winnerId && !winnerDismissed && (
         <ModalBox title={game.winnerId === myId ? "🏆 Bạn đã chiến thắng!" : "🏁 Ván chơi kết thúc"}>
           <p className="text-center text-lg font-bold">
-            {playerById(game, game.winnerId).avatar}{" "}
+            <Avatar avatar={playerById(game, game.winnerId).avatar} label={`Ảnh đại diện của ${playerById(game, game.winnerId).name}`} className="mr-1 inline-block h-10 w-10 align-middle" />
             {playerById(game, game.winnerId).name} đạt {scoreOf(game, game.winnerId).total} điểm
             và trở thành bá chủ vùng đất mới!
           </p>
@@ -1325,7 +1335,7 @@ export default function Home() {
                 const sc = scoreOf(game, p.id);
                 return (
                   <li key={p.id} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-2.5">
-                    <span className="text-xl">{p.avatar}</span>
+                    <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="h-9 w-9" />
                     <span className="h-4 w-4 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
                     <span className="flex-1 font-bold">{p.name}{p.id === myId ? " (bạn)" : ""}</span>
                     <span className="text-sm font-semibold text-slate-300">

@@ -75,9 +75,14 @@ export function addAI(code: string, hostId: string, difficulty: Difficulty): Roo
   if (room.status !== "waiting") throw new Error("Phòng đã bắt đầu chơi.");
   if (room.players.length >= 4) throw new Error("Phòng đã đủ 4 người chơi.");
   const aiCount = room.players.filter((p) => p.isAI).length;
+  // Máy dùng avatar meme (chỉ lưu id chuỗi, không import ảnh base64 phía máy chủ),
+  // ưu tiên meme chưa ai trong phòng dùng.
+  const usedAvatars = new Set(room.players.map((p) => p.avatar));
+  const memeIds = Array.from({ length: 8 }, (_, i) => `meme-${i}`);
+  const avatar = memeIds.find((id) => !usedAvatars.has(id)) ?? memeIds[(aiCount + 1) % 8];
   room.players.push({
     id: newPlayerId(), name: AI_NAMES[aiCount] ?? `Máy ${aiCount + 1}`,
-    avatar: "🤖", color: freeColor(room), isAI: true, difficulty,
+    avatar, color: freeColor(room), isAI: true, difficulty,
   });
   touch(room);
   return room;

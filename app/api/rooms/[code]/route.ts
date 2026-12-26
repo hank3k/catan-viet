@@ -24,7 +24,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       case "join": {
         const name = String(body.name ?? "").trim().slice(0, 24) || "Người chơi";
         const { room, playerId } = joinRoom(
-          code, name, String(body.avatar ?? "🦊").slice(0, 4), String(body.color ?? "#2563eb"));
+          code, name, String(body.avatar ?? "meme-0").slice(0, 16), String(body.color ?? "#2563eb"));
         return NextResponse.json({ room, playerId });
       }
       case "addAI":
