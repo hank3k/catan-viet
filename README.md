@@ -1,0 +1,115 @@
+# CATAN Việt — Khám phá vùng đất mới
+
+Website board game lấy cảm hứng từ CATAN, giao diện hoàn toàn bằng tiếng Việt,
+chơi được thật trên trình duyệt: đấu với máy hoặc tạo phòng chơi trực tuyến
+cùng bạn bè bằng mã phòng / đường link mời.
+
+## Tính năng
+
+- **Trang chủ tiếng Việt**: chọn tên, hình đại diện, màu quân; tạo phòng,
+  tham gia phòng bằng mã, chơi với máy, hướng dẫn luật chơi đầy đủ.
+- **Chơi với máy**: 3–4 người, độ khó Dễ / Trung bình / Khó. AI tự đặt nhà,
+  tung xúc xắc, xử lý kẻ cướp, xây dựng, mua/chơi thẻ phát triển, giao dịch
+  với ngân hàng và với máy khác, phản hồi đề xuất giao dịch của bạn.
+  Ván chơi được lưu tự động vào `localStorage`, tải lại trang vẫn chơi tiếp.
+- **Chơi trực tuyến**: tạo phòng nhận mã 6 ký tự + link mời `?room=MÃ`,
+  sảnh chờ hiển thị người chơi, chủ phòng thêm máy / xóa người / bắt đầu ván.
+  Trạng thái đồng bộ qua API + polling, có số phiên bản (version) để tránh
+  ghi đè khi hai người hành động cùng lúc. Tải lại trang sẽ tự vào lại phòng.
+- **Bàn cờ chuẩn Catan**: 19 ô lục giác (4 rừng, 3 đồi, 4 đồng cỏ, 4 cánh đồng,
+  3 núi, 1 sa mạc), thẻ số 2–12 (không có 7), hai số 6/8 không bao giờ kề nhau,
+  9 cảng (4 cảng 3:1, 5 cảng 2:1 theo tài nguyên), 54 đỉnh, 72 cạnh.
+- **Luật đầy đủ**: đặt nhà theo thứ tự rắn, nhà thứ hai nhận tài nguyên,
+  luật khoảng cách, sản xuất theo xúc xắc (nhà 1, thành phố 2), ra 7 bỏ thẻ
+  + di chuyển kẻ cướp + lấy thẻ ngẫu nhiên, chi phí xây dựng và giới hạn quân
+  (15 đường, 5 nhà, 4 thành phố), bộ 25 thẻ phát triển (14 hiệp sĩ, 5 điểm
+  chiến thắng, 2 xây đường, 2 năm bội thu, 2 độc quyền), không chơi thẻ vừa mua
+  cùng lượt, tối đa 1 thẻ/lượt, giao dịch ngân hàng/cảng 4:1–3:1–2:1,
+  giao dịch giữa người chơi, Đường dài nhất / Đội quân lớn nhất, thắng ở 10 điểm.
+- **Giao diện trận đấu**: bàn cờ SVG ở giữa (điểm/cạnh hợp lệ được làm sáng,
+  nhấn để xây), danh sách người chơi + điểm, kho tài nguyên + thẻ phát triển,
+  bảng hành động tự vô hiệu hóa khi không đủ điều kiện, nhật ký trò chơi,
+  xúc xắc, hộp thoại bỏ thẻ / giao dịch / chọn đối thủ lấy thẻ / thắng ván.
+  Responsive cho máy tính và điện thoại, font Be Vietnam Pro.
+
+## Công nghệ
+
+- Next.js 15 (App Router) + React 19 + TypeScript (strict)
+- Tailwind CSS 3
+- Vitest cho kiểm thử engine
+- Không cần biến môi trường để chạy bản hiện tại
+
+## Cài đặt và chạy
+
+Yêu cầu: Node.js 20+ (đã kiểm thử với Node 24) và npm.
+
+```bash
+npm install
+npm run dev        # chạy thử tại http://localhost:3000
+npm test           # kiểm thử engine + mô phỏng ván AI trọn vẹn
+npm run build      # build production
+npm run start      # chạy bản production sau khi build
+```
+
+## Cấu trúc thư mục
+
+```
+app/
+  page.tsx               Giao diện: trang chủ, thiết lập, sảnh chờ, trận đấu
+  layout.tsx             Font Be Vietnam Pro + metadata tiếng Việt
+  globals.css            Tailwind + hiệu ứng
+  api/rooms/route.ts     API tạo phòng
+  api/rooms/[code]/route.ts  API tham gia / thêm máy / bắt đầu / đồng bộ
+components/
+  Board.tsx              Bàn cờ SVG (ô, cảng, đường, nhà, kẻ cướp, điểm chọn)
+lib/
+  game.ts                Engine luật chơi thuần (serializable, không phụ thuộc UI)
+  ai.ts                  AI đối thủ (mỗi bước một hành động)
+  rooms.ts               Lưu phòng trực tuyến trong bộ nhớ máy chủ
+  game.test.ts           Kiểm thử tự động (Vitest)
+```
+
+Logic game tách hẳn khỏi giao diện: mọi hành động là hàm thuần nhận
+`GameState` và trả về `GameState` mới, ném lỗi tiếng Việt khi nước đi sai luật.
+
+## Biến môi trường
+
+Bản hiện tại **không cần** biến môi trường nào. File `.env.example` liệt kê
+các biến dành cho hướng nâng cấp Supabase trong tương lai
+(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY`). Không bao giờ commit giá trị thật vào mã nguồn;
+hãy đặt chúng trong phần cấu hình môi trường của nền tảng triển khai
+(ví dụ Vercel → Settings → Environment Variables).
+
+## Giới hạn hiện tại (đọc kỹ trước khi triển khai công khai)
+
+1. **Phòng trực tuyến lưu trong bộ nhớ máy chủ** (`lib/rooms.ts`): phòng mất
+   khi máy chủ khởi động lại, và không chia sẻ giữa nhiều instance/serverless
+   function. Trên Vercel, các request có thể rơi vào instance khác nhau khiến
+   phòng "không tìm thấy". Để chơi ổn định lâu dài cần chuyển sang kho lưu trữ
+   bền vững như Supabase (bảng `rooms` chứa JSON trạng thái + version, dùng
+   Realtime hoặc polling như hiện tại). Kiến trúc hiện tại đã tách sẵn lớp
+   `lib/rooms.ts` để thay thế.
+2. **Chưa xác thực từng nước đi ở phía máy chủ**: máy chủ kiểm tra tư cách
+   thành viên phòng và version, nhưng tin tưởng trạng thái client gửi lên.
+   Người chơi rành kỹ thuật có thể gian lận. Muốn chống gian lận cần chuyển
+   việc áp dụng hành động sang API (client gửi hành động, máy chủ chạy
+   `lib/game.ts` rồi lưu kết quả) — engine đã viết thuần nên việc này khả thi.
+3. Chưa có tài khoản/đăng nhập; danh tính trong phòng lưu ở trình duyệt.
+   Người chơi thoát giữa ván trực tuyến: ván chờ họ quay lại (tải lại trang
+   sẽ tự vào lại); chưa có cơ chế máy thay thế tự động.
+4. Đồng bộ bằng polling 1,5 giây nên có độ trễ nhỏ; chưa dùng WebSocket.
+
+## Luật chơi tóm tắt
+
+- Mục tiêu: đạt **10 điểm** trong lượt của mình (nhà 1, thành phố 2,
+  Đường dài nhất 2, Đội quân lớn nhất 2, thẻ Điểm chiến thắng 1).
+- Đặt nhà ban đầu theo thứ tự rắn; nhà thứ hai nhận tài nguyên từ ô kề.
+- Mỗi lượt: tung 2 xúc xắc → thu hoạch → giao dịch/xây dựng/mua thẻ → kết thúc lượt.
+- Ra 7: người có trên 7 thẻ bỏ một nửa (làm tròn xuống), di chuyển kẻ cướp
+  và lấy ngẫu nhiên 1 thẻ từ đối thủ kề ô.
+- Chi phí: Đường 1 Gỗ + 1 Gạch · Nhà 1 Gỗ + 1 Gạch + 1 Cừu + 1 Lúa mì ·
+  Thành phố 2 Lúa mì + 3 Quặng · Thẻ phát triển 1 Cừu + 1 Lúa mì + 1 Quặng.
+- Giao dịch ngân hàng 4:1, tại cảng 3:1 hoặc 2:1; hoặc trao đổi với người chơi khác.
+
+Hướng dẫn đầy đủ nằm trong nút **Hướng dẫn luật chơi** ngay trên website.

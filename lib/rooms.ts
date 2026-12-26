@@ -1,0 +1,126 @@
+// ============================================================
+// Lưu trữ phòng chơi trực tuyến trong bộ nhớ máy chủ.
+// LƯU Ý: dữ liệu mất khi máy chủ khởi động lại và không chia sẻ
+// giữa nhiều instance. Đây là giải pháp tạm thời cho bản triển khai
+// đầu tiên; README.md hướng dẫn nâng cấp lên Supabase.
+// ============================================================
+import { createGame, GameState, PlayerConfig, Difficulty } from "./game";
+
+export interface Room {
+  code: string;
+  hostId: string;
+  players: PlayerConfig[];
+  status: "waiting" | "playing";
+  game: GameState | null;
+  version: number;
+  updatedAt: number;
+}
+
+const globalStore = globalThis as unknown as { __catanRooms?: Map<string, Room> };
+const rooms: Map<string, Room> = globalStore.__catanRooms ?? new Map();
+globalStore.__catanRooms = rooms;
+
+export const PLAYER_COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706"];
+const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi"];
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function newCode(): string {
+  let code = "";
+  do {
+    code = Array.from({ length: 6 }, () =>
+      CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");
+  } while (rooms.has(code));
+  return code;
+}
+export const newPlayerId = (): string =>
+  `p-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+
+function freeColor(room: Room, preferred?: string): string {
+  const used = new Set(room.players.map((p) => p.color));
+  if (preferred && !used.has(preferred)) return preferred;
+  return PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[0];
+}
+
+export function createRoom(name: string, avatar: string, color: string): { room: Room; playerId: string } {
+  const playerId = newPlayerId();
+  const room: Room = {
+    code: newCode(), hostId: playerId,
+    players: [{ id: playerId, name, avatar, color, isAI: false }],
+    status: "waiting", game: null, version: 1, updatedAt: Date.now(),
+  };
+  rooms.set(room.code, room);
+  return { room, playerId };
+}
+
+export function getRoom(code: string): Room | null {
+  return rooms.get(code.toUpperCase()) ?? null;
+}
+
+export function joinRoom(
+  code: string, name: string, avatar: string, color: string,
+): { room: Room; playerId: string } {
+  const room = getRoom(code);
+  if (!room) throw new Error("Không tìm thấy phòng với mã này.");
+  if (room.status !== "waiting") throw new Error("Phòng đã bắt đầu chơi.");
+  if (room.players.length >= 4) throw new Error("Phòng đã đủ 4 người chơi.");
+  const playerId = newPlayerId();
+  room.players.push({ id: playerId, name, avatar, color: freeColor(room, color), isAI: false });
+  touch(room);
+  return { room, playerId };
+}
+
+export function addAI(code: string, hostId: string, difficulty: Difficulty): Room {
+  const room = mustRoom(code);
+  if (room.hostId !== hostId) throw new Error("Chỉ chủ phòng mới thêm được máy.");
+  if (room.status !== "waiting") throw new Error("Phòng đã bắt đầu chơi.");
+  if (room.players.length >= 4) throw new Error("Phòng đã đủ 4 người chơi.");
+  const aiCount = room.players.filter((p) => p.isAI).length;
+  room.players.push({
+    id: newPlayerId(), name: AI_NAMES[aiCount] ?? `Máy ${aiCount + 1}`,
+    avatar: "🤖", color: freeColor(room), isAI: true, difficulty,
+  });
+  touch(room);
+  return room;
+}
+
+export function removePlayer(code: string, hostId: string, targetId: string): Room {
+  const room = mustRoom(code);
+  if (room.hostId !== hostId) throw new Error("Chỉ chủ phòng mới xóa được người chơi.");
+  if (room.status !== "waiting") throw new Error("Phòng đã bắt đầu chơi.");
+  room.players = room.players.filter((p) => p.id !== targetId || p.id === room.hostId);
+  touch(room);
+  return room;
+}
+
+export function startRoom(code: string, hostId: string): Room {
+  const room = mustRoom(code);
+  if (room.hostId !== hostId) throw new Error("Chỉ chủ phòng mới bắt đầu được ván chơi.");
+  if (room.players.length < 3) throw new Error("Cần ít nhất 3 người chơi (có thể thêm máy).");
+  room.game = createGame(room.players);
+  room.status = "playing";
+  touch(room);
+  return room;
+}
+
+export function updateRoomGame(
+  code: string, playerId: string, game: GameState, baseVersion: number,
+): { room: Room; conflict: boolean } {
+  const room = mustRoom(code);
+  if (!room.players.some((p) => p.id === playerId)) {
+    throw new Error("Bạn không thuộc phòng này.");
+  }
+  if (baseVersion !== room.version) return { room, conflict: true };
+  room.game = game;
+  touch(room);
+  return { room, conflict: false };
+}
+
+function mustRoom(code: string): Room {
+  const room = getRoom(code);
+  if (!room) throw new Error("Không tìm thấy phòng với mã này.");
+  return room;
+}
+function touch(room: Room) {
+  room.version += 1;
+  room.updatedAt = Date.now();
+}

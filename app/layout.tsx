@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { Be_Vietnam_Pro } from "next/font/google";
+import "./globals.css";
+
+const beVietnam = Be_Vietnam_Pro({
+  subsets: ["vietnamese", "latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-be-vietnam",
+});
+
+export const metadata: Metadata = {
+  title: "CATAN Việt — Khám phá vùng đất mới",
+  description: "Chơi board game Catan bằng tiếng Việt: tạo phòng cùng bạn bè hoặc đấu với máy, đầy đủ luật chơi.",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="vi" className={beVietnam.variable}>
+      <body className="font-sans">{children}</body>
+    </html>
+  );
+}
