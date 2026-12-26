@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   createGame, createBoard, mulberry32, NUMBER_TOKENS, RESOURCES,
-  validSettlementSpots, placeSetupSettlement, placeSetupRoad, validSetupRoadSpots,
+  validSettlementSpots, validRoadSpots, placeSetupSettlement, placeSetupRoad, validSetupRoadSpots,
   rollDice, buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard,
   bankTrade, bankRatio, scoreOf, longestRoadLength, autoDiscard, moveRobber,
   stealFrom, createTradeOffer, respondTrade, endTurn, GameState, PlayerConfig,
@@ -46,10 +46,12 @@ describe("bàn cờ", () => {
       );
       expect(board.hexes.find((h) => h.terrain === "desert")!.number).toBeNull();
       const ports = board.vertices.filter((v) => v.port);
-      expect(ports).toHaveLength(9);
-      expect(ports.filter((v) => v.port!.type === "any")).toHaveLength(4);
+      // 9 cảng, mỗi cảng gồm hai giao điểm ven biển cùng hưởng tỷ lệ
+      expect(ports).toHaveLength(18);
+      expect(new Set(ports.map((v) => v.port!.id)).size).toBe(9);
+      expect(ports.filter((v) => v.port!.type === "any")).toHaveLength(8);
       for (const r of RESOURCES) {
-        expect(ports.filter((v) => v.port!.type === r)).toHaveLength(1);
+        expect(ports.filter((v) => v.port!.type === r)).toHaveLength(2);
       }
       expect(board.vertices).toHaveLength(54);
       expect(board.edges).toHaveLength(72);
@@ -355,5 +357,42 @@ describe("AI", () => {
     expect(s.currentPlayer).toBe(1);
     expect(s.phase).toBe("roll");
     expect(s.dice).toBeNull();
+  });
+});
+
+describe("rà soát luật chuẩn", () => {
+  it("thẻ Xây dựng đường chơi được trước khi tung xúc xắc và đặt đường miễn phí ngay", () => {
+    let s = setupDone(7);
+    expect(s.phase).toBe("roll");
+    s.players[0].devCards.push({ type: "roadBuilding", boughtTurn: 0 });
+    s = playDevCard(s, "roadBuilding");
+    expect(s.freeRoads).toBe(2);
+    const spots = validRoadSpots(s, "p0");
+    s = buildRoad(s, spots[0]);
+    expect(s.freeRoads).toBe(1);
+    expect(s.phase).toBe("roll");
+  });
+
+  it("không đổi một loại tài nguyên lấy chính loại đó", () => {
+    let s = setupDone(11);
+    s = rollDice(s, [2, 3]);
+    s.players[0].resources.wood = 2;
+    expect(() => createTradeOffer(s, "p1", { wood: 1 }, { wood: 1 })).toThrow();
+  });
+
+  it("ngân hàng hết thẻ thì thu hoạch loại đó không được trả", () => {
+    let s = setupDone(13);
+    for (const p of s.players) p.resources = { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 };
+    const hex = s.board.hexes.find(
+      (h) => h.terrain !== "desert" && h.number !== null && h.id !== s.robberHexId &&
+        s.board.vertices.some((v) => v.hexIds.includes(h.id) && s.buildings[v.id]?.playerId === "p0"),
+    );
+    expect(hex).toBeTruthy();
+    const resource = hex!.terrain as Exclude<typeof hex.terrain, "desert">;
+    s.players[2].resources[resource] = 19; // ngân hàng hết loại này
+    const sum = hex!.number!;
+    const d1 = Math.min(6, sum - 1);
+    s = rollDice(s, [d1, sum - d1]);
+    expect(s.players[0].resources[resource]).toBe(0);
   });
 });

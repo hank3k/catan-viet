@@ -35,6 +35,24 @@ export default function Board({
   const { board } = state;
   const colorOf = (pid: string) =>
     state.players.find((p) => p.id === pid)?.color ?? "#333";
+  // Mỗi cảng gồm hai giao điểm ven biển; vẽ một huy hiệu chung nối tới cả hai.
+  const portGroups = (() => {
+    const groups = new Map<string, typeof board.vertices>();
+    for (const v of board.vertices) {
+      if (!v.port) continue;
+      const key = v.port.id !== undefined ? `port-${v.port.id}` : `vertex-${v.id}`;
+      groups.set(key, [...(groups.get(key) ?? []), v]);
+    }
+    return [...groups.entries()].map(([key, vs]) => {
+      const mx = vs.reduce((sum, v) => sum + v.x, 0) / vs.length;
+      const my = vs.reduce((sum, v) => sum + v.y, 0) / vs.length;
+      const len = Math.hypot(mx, my) || 1;
+      return {
+        key, vertices: vs, port: vs[0].port!,
+        px: mx + (mx / len) * 0.62, py: my + (my / len) * 0.62,
+      };
+    });
+  })();
 
   return (
     <svg
@@ -54,16 +72,11 @@ export default function Board({
             <circle cx={hex.x} cy={hex.y - 0.2} r="0.34" />
           </clipPath>
         ))}
-        {board.vertices.filter((v) => v.port && v.port.type !== "any").map((v) => {
-          const len = Math.hypot(v.x, v.y) || 1;
-          const px = v.x + (v.x / len) * 0.62;
-          const py = v.y + (v.y / len) * 0.62;
-          return (
-            <clipPath key={`clip-port-${v.id}`} id={`clip-port-${v.id}`}>
-              <circle cx={px} cy={py - 0.1} r="0.17" />
-            </clipPath>
-          );
-        })}
+        {portGroups.filter((g) => g.port.type !== "any").map((g) => (
+          <clipPath key={`clip-${g.key}`} id={`clip-${g.key}`}>
+            <circle cx={g.px} cy={g.py - 0.1} r="0.17" />
+          </clipPath>
+        ))}
       </defs>
       <rect x="-5.9" y="-5.5" width="11.8" height="11" fill="url(#sea)" rx="0.4" />
       <circle cx="0" cy="0" r="5.15" fill="none" stroke="#ffffff33" strokeWidth="0.05" />
@@ -132,32 +145,29 @@ export default function Board({
       ))}
 
       {/* Cảng giao dịch */}
-      {board.vertices.filter((v) => v.port).map((v) => {
-        const len = Math.hypot(v.x, v.y) || 1;
-        const px = v.x + (v.x / len) * 0.62;
-        const py = v.y + (v.y / len) * 0.62;
-        return (
-          <g key={`port-${v.id}`}>
-            <line x1={v.x} y1={v.y} x2={px} y2={py} stroke="#fdf6e0" strokeWidth="0.05" strokeDasharray="0.09 0.07" />
-            <circle cx={px} cy={py} r="0.34" fill="#0a3a56" stroke="#fdf6e0" strokeWidth="0.045" />
-            {v.port!.type === "any" ? (
-              <text x={px} y={py - 0.02} textAnchor="middle" fontSize="0.24">⚓</text>
-            ) : (
-              <image
-                href={RESOURCE_IMAGE[v.port!.type]}
-                x={px - 0.17} y={py - 0.27} width="0.34" height="0.34"
-                clipPath={`url(#clip-port-${v.id})`}
-                preserveAspectRatio="xMidYMid slice"
-              >
-                <title>Cảng {RESOURCE_LABEL[v.port!.type]}</title>
-              </image>
-            )}
-            <text x={px} y={py + 0.24} textAnchor="middle" fontSize="0.19" fontWeight="700" fill="#fdf6e0">
-              {v.port!.ratio}:1
-            </text>
-          </g>
-        );
-      })}
+      {portGroups.map((g) => (
+        <g key={g.key}>
+          {g.vertices.map((v) => (
+            <line key={v.id} x1={v.x} y1={v.y} x2={g.px} y2={g.py} stroke="#fdf6e0" strokeWidth="0.05" strokeDasharray="0.09 0.07" />
+          ))}
+          <circle cx={g.px} cy={g.py} r="0.34" fill="#0a3a56" stroke="#fdf6e0" strokeWidth="0.045" />
+          {g.port.type === "any" ? (
+            <text x={g.px} y={g.py - 0.02} textAnchor="middle" fontSize="0.24">⚓</text>
+          ) : (
+            <image
+              href={RESOURCE_IMAGE[g.port.type]}
+              x={g.px - 0.17} y={g.py - 0.27} width="0.34" height="0.34"
+              clipPath={`url(#clip-${g.key})`}
+              preserveAspectRatio="xMidYMid slice"
+            >
+              <title>Cảng {RESOURCE_LABEL[g.port.type]} — cả hai giao điểm nối nét đứt đều được hưởng tỷ lệ này</title>
+            </image>
+          )}
+          <text x={g.px} y={g.py + 0.24} textAnchor="middle" fontSize="0.19" fontWeight="700" fill="#fdf6e0">
+            {g.port.ratio}:1
+          </text>
+        </g>
+      ))}
 
       {/* Đường đã xây */}
       {board.edges.map((e) => {

@@ -107,8 +107,12 @@ function RulesContent() {
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🤝 Giao dịch</h3>
-        <p>Đổi với ngân hàng theo tỷ lệ 4:1, hoặc 3:1 / 2:1 nếu nhà của bạn đặt tại cảng tương ứng.
-          Bạn cũng có thể đề xuất trao đổi trực tiếp với người chơi khác trong lượt của mình.</p>
+        <p>Đổi với ngân hàng theo tỷ lệ 4:1, hoặc 3:1 / 2:1 nếu nhà/thành phố của bạn đặt tại
+          một trong hai giao điểm của cảng tương ứng (nét đứt nối tới huy hiệu cảng).
+          Bạn cũng có thể đề xuất trao đổi trực tiếp với người chơi khác trong lượt của mình;
+          không đổi một loại tài nguyên lấy chính loại đó. Ngân hàng có 19 thẻ mỗi loại:
+          nếu không đủ trả thu hoạch cho mọi người được hưởng thì lượt đó không ai nhận loại ấy
+          (chỉ một người được hưởng thì người đó nhận phần còn lại).</p>
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🃏 Thẻ phát triển</h3>
@@ -119,12 +123,17 @@ function RulesContent() {
           <li><b>Độc quyền:</b> thu hết 1 loại tài nguyên từ mọi đối thủ.</li>
           <li><b>Điểm chiến thắng:</b> 1 điểm bí mật.</li>
         </ul>
-        <p className="mt-1">Mỗi lượt chỉ chơi được 1 thẻ, và không chơi thẻ vừa mua trong cùng lượt.</p>
+        <p className="mt-1">Mỗi lượt chỉ chơi được 1 thẻ, và không chơi thẻ vừa mua trong cùng lượt.
+          Thẻ được chơi bất cứ lúc nào trong lượt của bạn, kể cả trước khi tung xúc xắc
+          (ví dụ chơi Hiệp sĩ để đuổi kẻ cướp khỏi ô của mình).</p>
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🛤️ Đường dài nhất</h3>
         <p>Tuyến đường liên tục từ 5 đoạn trở lên và dài nhất bàn sẽ nhận 2 điểm.
-          Nhà của đối thủ đặt giữa tuyến sẽ chặn tuyến đường của bạn.</p>
+          Nhà của đối thủ đặt giữa tuyến sẽ chặn tuyến đường của bạn, và bạn không xây
+          đường xuyên qua nhà đối thủ được. Khi hòa, người đang giữ danh hiệu vẫn giữ;
+          nếu người giữ bị vượt qua mà hai người khác hòa nhau thì danh hiệu tạm bỏ trống.
+          Điều này cũng áp dụng cho Đội quân lớn nhất (từ 3 hiệp sĩ đã chơi).</p>
       </section>
     </div>
   );
@@ -460,7 +469,7 @@ export default function Home() {
   const me = game?.players.find((p) => p.id === myId) ?? null;
   const isMyTurn = Boolean(game && me && current(game).id === myId);
   const effectiveSelection: Selection =
-    selection ?? (game && isMyTurn && game.phase === "main" && game.freeRoads > 0 ? "road" : null);
+    selection ?? (game && isMyTurn && (game.phase === "main" || game.phase === "roll") && game.freeRoads > 0 ? "road" : null);
 
   const validVertices = useMemo(() => {
     if (!game || !me || !isMyTurn) return undefined;
@@ -817,7 +826,8 @@ export default function Home() {
 
   const myScore = scoreOf(game, myId);
   const inMain = isMyTurn && game.phase === "main";
-  const canRoad = inMain && countRoads(game, myId) < LIMITS.road &&
+  const canRoad = (inMain || (isMyTurn && game.phase === "roll" && game.freeRoads > 0)) &&
+    countRoads(game, myId) < LIMITS.road &&
     (game.freeRoads > 0 || canAfford(me, COSTS.road)) && validRoadSpots(game, myId).length > 0;
   const canSettlement = inMain && countBuildings(game, myId, "settlement") < LIMITS.settlement &&
     canAfford(me, COSTS.settlement) && validSettlementSpots(game, myId).length > 0;
@@ -1104,8 +1114,7 @@ export default function Home() {
                   {type !== "victoryPoint" && (
                     <button
                       className="btn-primary mt-2 !px-3 !py-1.5 text-sm"
-                      disabled={!isMyTurn || !playable.includes(type) ||
-                        (type === "roadBuilding" && game.phase !== "main")}
+                      disabled={!isMyTurn || !playable.includes(type)}
                       onClick={() => {
                         if (type === "knight" || type === "roadBuilding") {
                           const next = act((s) => playDevCard(s, type));

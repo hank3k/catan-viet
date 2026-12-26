@@ -52,7 +52,7 @@ export const COSTS: Record<"road" | "settlement" | "city" | "devCard", Partial<R
 export const LIMITS = { road: 15, settlement: 5, city: 4 };
 export const WIN_SCORE = 10;
 
-export interface Port { type: Resource | "any"; ratio: 2 | 3 }
+export interface Port { id?: number; type: Resource | "any"; ratio: 2 | 3 }
 export interface Hex { id: number; q: number; r: number; x: number; y: number; terrain: Terrain; number: number | null }
 export interface Vertex { id: number; x: number; y: number; hexIds: number[]; port: Port | null }
 export interface Edge { id: number; v1: number; v2: number; hexIds: number[] }
@@ -219,24 +219,39 @@ export function createBoard(rng: () => number = Math.random): Board {
     id: i, q: c.q, r: c.r, x: centers[i].x, y: centers[i].y,
     terrain: terrains[i], number: numbers[i],
   }));
-  // 9 cảng ở các đỉnh ven biển, rải đều quanh bản đồ
-  const coastal = vertices
-    .filter((v) => v.hexIds.length < 3)
-    .sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
-  const portTypes: Port[] = shuffle(
+  // 9 cảng trên 9 cạnh ven biển, rải đều quanh bản đồ.
+  // Theo luật chuẩn, cả hai giao điểm ở hai đầu cạnh cảng đều được hưởng tỷ lệ cảng.
+  const coastalEdges = edges
+    .filter((e) => e.hexIds.length === 1)
+    .map((e) => {
+      const a = vertices[e.v1];
+      const b = vertices[e.v2];
+      return { edge: e, angle: Math.atan2((a.y + b.y) / 2, (a.x + b.x) / 2) };
+    })
+    .sort((a, b) => a.angle - b.angle);
+  const portTypes: Omit<Port, "id">[] = shuffle(
     [
-      { type: "any", ratio: 3 }, { type: "any", ratio: 3 },
-      { type: "any", ratio: 3 }, { type: "any", ratio: 3 },
-      ...RESOURCES.map((r): Port => ({ type: r, ratio: 2 })),
+      { type: "any" as const, ratio: 3 as const }, { type: "any" as const, ratio: 3 as const },
+      { type: "any" as const, ratio: 3 as const }, { type: "any" as const, ratio: 3 as const },
+      ...RESOURCES.map((r) => ({ type: r, ratio: 2 as const })),
     ],
     rng,
   );
-  const used = new Set<number>();
+  const usedVertices = new Set<number>();
   for (let i = 0; i < 9; i++) {
-    let idx = Math.floor((i * coastal.length) / 9);
-    while (used.has(coastal[idx].id)) idx = (idx + 1) % coastal.length;
-    used.add(coastal[idx].id);
-    coastal[idx].port = portTypes[i];
+    let idx = Math.floor((i * coastalEdges.length) / 9);
+    while (
+      usedVertices.has(coastalEdges[idx].edge.v1) ||
+      usedVertices.has(coastalEdges[idx].edge.v2)
+    ) {
+      idx = (idx + 1) % coastalEdges.length;
+    }
+    const { edge } = coastalEdges[idx];
+    const port: Port = { id: i, ...portTypes[i] };
+    vertices[edge.v1].port = port;
+    vertices[edge.v2].port = port;
+    usedVertices.add(edge.v1);
+    usedVertices.add(edge.v2);
   }
   return { hexes, vertices, edges };
 }
@@ -519,17 +534,43 @@ export function placeSetupRoad(state: GameState, edgeId: number): GameState {
 }
 
 // ---------- Xúc xắc, sản xuất, kẻ cướp ----------
+/** Ngân hàng có 19 thẻ mỗi loại tài nguyên (luật chuẩn). */
+export const BANK_SUPPLY = 19;
+export function bankStock(s: GameState, resource: Resource): number {
+  const held = s.players.reduce((sum, p) => sum + p.resources[resource], 0);
+  return Math.max(0, BANK_SUPPLY - held);
+}
+
 export function produceResources(s: GameState, sum: number): void {
+  // Tính quyền thu hoạch theo từng loại trước, để áp dụng luật thiếu thẻ ngân hàng:
+  // nếu ngân hàng không đủ trả cho mọi người được hưởng thì không ai nhận loại đó,
+  // trừ khi chỉ một người được hưởng thì người đó nhận phần còn lại.
+  const entitled = new Map<Resource, Map<string, number>>();
   for (const hex of s.board.hexes) {
     if (hex.number !== sum || hex.id === s.robberHexId || hex.terrain === "desert") continue;
     const resource = hex.terrain;
+    if (!entitled.has(resource)) entitled.set(resource, new Map());
+    const byPlayer = entitled.get(resource)!;
     for (const v of s.board.vertices) {
       if (!v.hexIds.includes(hex.id)) continue;
       const b = s.buildings[v.id];
       if (!b) continue;
       const amount = b.type === "city" ? 2 : 1;
-      playerById(s, b.playerId).resources[resource] += amount;
-      addLog(s, `${playerById(s, b.playerId).name} thu hoạch ${amount} ${RESOURCE_LABEL[resource]}.`);
+      byPlayer.set(b.playerId, (byPlayer.get(b.playerId) ?? 0) + amount);
+    }
+  }
+  for (const [resource, byPlayer] of entitled) {
+    const total = [...byPlayer.values()].reduce((a, b) => a + b, 0);
+    const stock = bankStock(s, resource);
+    if (total > stock && byPlayer.size > 1) {
+      addLog(s, `Ngân hàng không đủ ${RESOURCE_LABEL[resource]} để trả cho mọi người, nên lượt này không ai nhận ${RESOURCE_LABEL[resource]}.`);
+      continue;
+    }
+    for (const [pid, amount] of byPlayer) {
+      const paid = Math.min(amount, stock);
+      if (paid <= 0) continue;
+      playerById(s, pid).resources[resource] += paid;
+      addLog(s, `${playerById(s, pid).name} thu hoạch ${paid} ${RESOURCE_LABEL[resource]}.`);
     }
   }
 }
@@ -653,7 +694,10 @@ function requireMain(s: GameState) {
 }
 export function buildRoad(state: GameState, edgeId: number): GameState {
   const s = clone(state);
-  requireMain(s);
+  // Đường miễn phí từ thẻ Xây dựng đường được đặt ngay cả trước khi tung xúc xắc.
+  if (!(s.phase === "main" || (s.phase === "roll" && s.freeRoads > 0))) {
+    throw new Error("Chỉ thực hiện được trong lượt hành động của bạn.");
+  }
   const p = current(s);
   if (countRoads(s, p.id) >= LIMITS.road) throw new Error("Đã dùng hết 15 đoạn đường.");
   if (!canBuildRoadAt(s, p.id, edgeId)) throw new Error("Không thể xây đường tại vị trí này.");
@@ -750,11 +794,14 @@ export function playDevCard(state: GameState, type: DevCardType, opts: DevOption
     addLog(s, `⚔️ ${p.name} chơi thẻ Hiệp sĩ (tổng ${p.knightsPlayed}).`);
     refreshAwards(s);
   } else if (type === "roadBuilding") {
-    if (s.phase !== "main") throw new Error("Hãy tung xúc xắc trước khi chơi thẻ Xây dựng đường.");
     s.freeRoads += Math.min(2, LIMITS.road - countRoads(s, p.id));
     addLog(s, `🛤️ ${p.name} chơi thẻ Xây dựng đường: xây miễn phí ${s.freeRoads} đoạn đường.`);
   } else if (type === "yearOfPlenty") {
     if (!opts.resource || !opts.resource2) throw new Error("Hãy chọn 2 tài nguyên muốn nhận.");
+    const needed = opts.resource === opts.resource2 ? 2 : 1;
+    if (bankStock(s, opts.resource) < needed || bankStock(s, opts.resource2) < 1) {
+      throw new Error("Ngân hàng không còn đủ tài nguyên đã chọn.");
+    }
     p.resources[opts.resource] += 1;
     p.resources[opts.resource2] += 1;
     addLog(s, `🌟 ${p.name} chơi thẻ Năm bội thu, nhận ${RESOURCE_LABEL[opts.resource]} và ${RESOURCE_LABEL[opts.resource2]}.`);
@@ -783,6 +830,9 @@ export function bankTrade(state: GameState, give: Resource, get: Resource): Game
   if (p.resources[give] < ratio) {
     throw new Error(`Cần ${ratio} ${RESOURCE_LABEL[give]} để đổi lấy 1 ${RESOURCE_LABEL[get]} (tỷ lệ ${ratio}:1).`);
   }
+  if (bankStock(s, get) < 1) {
+    throw new Error(`Ngân hàng đã hết ${RESOURCE_LABEL[get]}.`);
+  }
   p.resources[give] -= ratio;
   p.resources[get] += 1;
   addLog(s, `${p.name} đổi ${ratio} ${RESOURCE_LABEL[give]} lấy 1 ${RESOURCE_LABEL[get]} với ngân hàng.`);
@@ -799,6 +849,9 @@ export function createTradeOffer(
   playerById(s, toId);
   if (!handTotal(give) || !handTotal(get)) {
     throw new Error("Đề xuất phải có tài nguyên cho đi và nhận về.");
+  }
+  if (RESOURCES.some((r) => (give[r] ?? 0) > 0 && (get[r] ?? 0) > 0)) {
+    throw new Error("Không thể đổi một loại tài nguyên lấy chính loại đó.");
   }
   if (!canAfford(p, give)) throw new Error("Bạn không đủ tài nguyên để đề xuất như vậy.");
   s.tradeOffer = { fromId: p.id, toId, give: { ...give }, get: { ...get } };
