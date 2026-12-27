@@ -6,6 +6,10 @@ export interface WinnerHonorInput {
   behavior?: Partial<PlayerBehaviorStats> | null;
   /** Tổng số đoạn đường đang có trên bàn (khác độ dài tuyến dài nhất). */
   totalRoads?: number;
+  /** Tổng số thuyền đang có trên bàn (bản mở rộng). */
+  totalShips?: number;
+  /** Điểm thắng của ván (10 tiêu chuẩn, 12 mở rộng). */
+  targetPoints?: number;
 }
 
 export interface WinnerHonor {
@@ -38,9 +42,18 @@ export function chooseWinnerHonor(input: WinnerHonorInput): WinnerHonor {
       (score.hasLongestRoad ? 100 : 68) + score.longestRoadLength + Math.max(0, (input.totalRoads ?? 0) - 10),
       1,
       "🛤️ Bá chủ đường dài",
-      `Giăng tuyến đường liên tục dài ${score.longestRoadLength} đoạn` +
+      `Giăng tuyến đường/thuyền liên tục dài ${score.longestRoadLength} đoạn` +
         `${score.hasLongestRoad ? " và giữ danh hiệu Đường dài nhất" : ""}, ` +
         "mở đường tới những vị trí đắc địa trước mọi đối thủ.",
+    );
+  }
+  if ((input.totalShips ?? 0) >= 4 || behavior.shipsBuilt >= 5) {
+    add(
+      66 + (input.totalShips ?? 0) * 4 + behavior.shipsBuilt * 2,
+      2,
+      "⛵ Chúa tể đại dương",
+      `Đóng ${behavior.shipsBuilt} chiếc thuyền, vượt biển chiếm đảo nhỏ và ô vàng ` +
+        "trước khi đối thủ kịp đặt chân tới.",
     );
   }
   if (score.hasLargestArmy || score.knights >= 4) {
@@ -116,7 +129,7 @@ export function chooseWinnerHonor(input: WinnerHonorInput): WinnerHonor {
     title: "👑 Chúa tể Catan",
     description:
       "Chơi cân bằng ở mọi mặt — xây dựng, giao dịch và canh thời điểm bứt tốc — " +
-      "để trở thành người đầu tiên chạm mốc 10 điểm.",
+      `để trở thành người đầu tiên chạm mốc ${input.targetPoints ?? 10} điểm.`,
   };
 }
 

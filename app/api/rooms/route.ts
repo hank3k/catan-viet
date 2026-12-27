@@ -9,7 +9,8 @@ export async function POST(req: NextRequest) {
     const name = String(body.name ?? "").trim().slice(0, 24) || "Người chơi";
     const avatar = String(body.avatar ?? "meme-0").slice(0, 16);
     const color = String(body.color ?? "#e11d48");
-    const { room, playerId } = createRoom(name, avatar, color);
+    const mapMode = body.mapMode === "expansion" ? "expansion" : "standard";
+    const { room, playerId } = createRoom(name, avatar, color, mapMode);
     return NextResponse.json({ room, playerId });
   } catch (e) {
     return NextResponse.json(

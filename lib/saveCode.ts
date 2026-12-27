@@ -82,8 +82,12 @@ export function isValidSavePayload(value: unknown): value is SavePayload {
   if (typeof p.hostId !== "string" || typeof p.myId !== "string") return false;
   const g = p.game as GameState | undefined;
   if (!g || typeof g !== "object") return false;
-  if (!Array.isArray(g.players) || g.players.length < 3 || g.players.length > 4) return false;
-  if (!g.board || !Array.isArray(g.board.hexes) || g.board.hexes.length !== 19) return false;
+  const expansion = g.mapMode === "expansion";
+  if (g.mapMode !== undefined && g.mapMode !== "standard" && !expansion) return false;
+  if (!Array.isArray(g.players) || g.players.length < 3 ||
+      g.players.length > (expansion ? 6 : 4)) return false;
+  if (!g.board || !Array.isArray(g.board.hexes) ||
+      g.board.hexes.length !== (expansion ? 71 : 19)) return false;
   if (!Array.isArray(g.board.vertices) || !Array.isArray(g.board.edges)) return false;
   if (typeof g.phase !== "string" || typeof g.currentPlayer !== "number") return false;
   if (!g.players.every((pl) => pl && typeof pl.id === "string" && typeof pl.name === "string")) {

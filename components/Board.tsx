@@ -1,11 +1,12 @@
 "use client";
-import { GameState, Terrain, RESOURCE_LABEL, pips } from "@/lib/game";
+import { GameState, Terrain, RESOURCE_LABEL, TERRAIN_LABEL, mapModeOf, pips } from "@/lib/game";
 import { RESOURCE_IMAGE } from "@/lib/resourceImages";
 import { TERRAIN_IMAGE } from "@/lib/terrainImages";
 
 const TERRAIN_FILL: Record<Terrain, string> = {
   wood: "#2f7d3a", brick: "#c05a2e", sheep: "#8fce4e",
   wheat: "#e8b93c", ore: "#7d8aa0", desert: "#ecd28a",
+  sea: "#0e5a80", gold: "#f5c542",
 };
 
 export interface BoardProps {
@@ -27,13 +28,35 @@ function hexPoints(x: number, y: number, r: number): string {
   return pts.join(" ");
 }
 
+/** Hoạ tiết sóng biển vẽ bằng đường cong SVG, lệch nhẹ theo từng ô cho tự nhiên. */
+function wavePaths(hexId: number, x: number, y: number): string[] {
+  const shift = ((hexId * 37) % 5 - 2) * 0.06;
+  return [-0.42, 0, 0.42].map((dy, i) => {
+    const sx = x - 0.45 + shift + (i % 2) * 0.12;
+    const sy = y + dy;
+    return `M ${sx.toFixed(3)} ${sy.toFixed(3)} q 0.15 -0.13 0.3 0 q 0.15 0.13 0.3 0`;
+  });
+}
+
 export default function Board({
   state, validVertices, validEdges, robberSelectable, onVertex, onEdge, onHex,
 }: BoardProps) {
   const { board } = state;
+  const expansion = mapModeOf(state) === "expansion";
   const colorOf = (pid: string) =>
     state.players.find((p) => p.id === pid)?.color ?? "#333";
+
+  // Khung nhìn tự tính từ bounds của các ô + lề (chừa chỗ cho huy hiệu cảng),
+  // để bản tiêu chuẩn (19 ô) và bản mở rộng (71 ô) đều vừa khung.
+  const margin = 1.15;
+  const minX = Math.min(...board.hexes.map((h) => h.x)) - 1 - margin;
+  const maxX = Math.max(...board.hexes.map((h) => h.x)) + 1 + margin;
+  const minY = Math.min(...board.hexes.map((h) => h.y)) - 1 - margin;
+  const maxY = Math.max(...board.hexes.map((h) => h.y)) + 1 + margin;
+
   // Mỗi cảng gồm hai giao điểm ven biển; vẽ một huy hiệu chung nối tới cả hai.
+  // Huy hiệu lệch ra phía biển tính từ tâm ô đất kề cạnh cảng (không lệch từ
+  // tâm bàn cờ) để cảng đảo chính của bản mở rộng không đè lên đảo nhỏ.
   const portGroups = (() => {
     const groups = new Map<string, typeof board.vertices>();
     for (const v of board.vertices) {
@@ -41,23 +64,50 @@ export default function Board({
       const key = v.port.id !== undefined ? `port-${v.port.id}` : `vertex-${v.id}`;
       groups.set(key, [...(groups.get(key) ?? []), v]);
     }
+    const landHexes = board.hexes.filter((h) => h.terrain !== "sea");
+    const landCx = landHexes.reduce((sum, h) => sum + h.x, 0) / Math.max(1, landHexes.length);
+    const landCy = landHexes.reduce((sum, h) => sum + h.y, 0) / Math.max(1, landHexes.length);
     return [...groups.entries()].map(([key, vs]) => {
       const mx = vs.reduce((sum, v) => sum + v.x, 0) / vs.length;
       const my = vs.reduce((sum, v) => sum + v.y, 0) / vs.length;
-      const len = Math.hypot(mx, my) || 1;
+      // Ô đất kề cạnh cảng: cạnh nối hai giao điểm của cảng chạm ô đất nào
+      // thì hướng ra biển là hướng từ tâm ô đất đó qua trung điểm cạnh cảng.
+      let dx = mx - landCx;
+      let dy = my - landCy;
+      if (vs.length === 2) {
+        const edge = board.edges.find(
+          (e) => (e.v1 === vs[0].id && e.v2 === vs[1].id) ||
+            (e.v1 === vs[1].id && e.v2 === vs[0].id),
+        );
+        const landHex = edge?.hexIds
+          .map((id) => board.hexes[id])
+          .find((h) => h.terrain !== "sea");
+        if (landHex) {
+          dx = mx - landHex.x;
+          dy = my - landHex.y;
+        }
+      }
+      const len = Math.hypot(dx, dy) || 1;
       return {
         key, vertices: vs, port: vs[0].port!,
-        px: mx + (mx / len) * 0.62, py: my + (my / len) * 0.62,
+        px: mx + (dx / len) * 0.62, py: my + (dy / len) * 0.62,
       };
     });
   })();
 
+  // Vẽ ô biển trước, rồi tới ô đất (kèm viền cát) để bãi biển không bị ô biển che.
+  const orderedHexes = [...board.hexes].sort(
+    (a, b) => Number(a.terrain !== "sea") - Number(b.terrain !== "sea"),
+  );
+
   return (
     <svg
-      viewBox="-5.9 -5.5 11.8 11"
+      viewBox={`${minX.toFixed(3)} ${minY.toFixed(3)} ${(maxX - minX).toFixed(3)} ${(maxY - minY).toFixed(3)}`}
       className="h-auto w-full select-none"
       role="img"
-      aria-label="Bàn cờ Catan gồm 19 ô lục giác"
+      aria-label={expansion
+        ? `Bàn cờ Catan mở rộng gồm ${board.hexes.length} ô: đảo chính, biển, hai đảo nhỏ có ô vàng`
+        : `Bàn cờ Catan tiêu chuẩn gồm ${board.hexes.length} ô lục giác`}
     >
       <defs>
         <radialGradient id="sea" cx="50%" cy="45%" r="65%">
@@ -65,78 +115,120 @@ export default function Board({
           <stop offset="70%" stopColor="#0e5a80" />
           <stop offset="100%" stopColor="#083d5c" />
         </radialGradient>
-        {board.hexes.map((hex) => (
-          <clipPath key={`clip-hex-${hex.id}`} id={`clip-hex-${hex.id}`}>
-            <polygon points={hexPoints(hex.x, hex.y, 0.97)} />
-          </clipPath>
-        ))}
+        <radialGradient id="gold-hex" cx="50%" cy="42%" r="70%">
+          <stop offset="0%" stopColor="#ffe98a" />
+          <stop offset="55%" stopColor="#f5c542" />
+          <stop offset="100%" stopColor="#d9940d" />
+        </radialGradient>
+        {board.hexes
+          .filter((hex) => hex.terrain !== "sea" && hex.terrain !== "gold")
+          .map((hex) => (
+            <clipPath key={`clip-hex-${hex.id}`} id={`clip-hex-${hex.id}`}>
+              <polygon points={hexPoints(hex.x, hex.y, 0.97)} />
+            </clipPath>
+          ))}
         {portGroups.filter((g) => g.port.type !== "any").map((g) => (
           <clipPath key={`clip-${g.key}`} id={`clip-${g.key}`}>
             <circle cx={g.px} cy={g.py - 0.1} r="0.17" />
           </clipPath>
         ))}
       </defs>
-      <rect x="-5.9" y="-5.5" width="11.8" height="11" fill="url(#sea)" rx="0.4" />
-      <circle cx="0" cy="0" r="5.15" fill="none" stroke="#ffffff33" strokeWidth="0.05" />
-      <circle cx="0" cy="0" r="4.85" fill="#f3dfae" opacity="0.55" />
+      {/* Nền biển phủ toàn bộ khung nhìn */}
+      <rect
+        x={minX} y={minY} width={maxX - minX} height={maxY - minY}
+        fill="url(#sea)" rx="0.4"
+      />
 
       {/* Các ô lục giác */}
-      {board.hexes.map((hex) => (
-        <g key={hex.id}>
-          <polygon
-            points={hexPoints(hex.x, hex.y, 0.97)}
-            fill={TERRAIN_FILL[hex.terrain]}
-            stroke="#00000033"
-            strokeWidth="0.03"
-          />
-          <image
-            href={TERRAIN_IMAGE[hex.terrain]}
-            x={hex.x - 1.05} y={hex.y - 1.05} width="2.1" height="2.1"
-            clipPath={`url(#clip-hex-${hex.id})`}
-            preserveAspectRatio="xMidYMid slice"
-            transform={`rotate(${(hex.id * 60) % 360} ${hex.x} ${hex.y})`}
-          >
-            <title>{hex.terrain === "desert" ? "Sa mạc" : RESOURCE_LABEL[hex.terrain]}</title>
-          </image>
-          <polygon
-            points={hexPoints(hex.x, hex.y, 0.97)}
-            fill="none" stroke="#3f2d16" strokeWidth="0.035" opacity="0.55"
-          />
-          {hex.number !== null && (
-            <g>
-              <circle cx={hex.x + 0.03} cy={hex.y + 0.045} r="0.3" fill="#00000055" />
-              <circle
-                cx={hex.x} cy={hex.y} r="0.3"
-                fill="#f7ecd2" stroke="#c9b183" strokeWidth="0.03"
+      {orderedHexes.map((hex) => {
+        const isSea = hex.terrain === "sea";
+        const isGold = hex.terrain === "gold";
+        const imageTerrain: Exclude<Terrain, "sea" | "gold"> | null =
+          hex.terrain !== "sea" && hex.terrain !== "gold" ? hex.terrain : null;
+        return (
+          <g key={hex.id}>
+            {/* Viền cát quanh ô đất tạo bãi biển */}
+            {!isSea && (
+              <polygon
+                points={hexPoints(hex.x, hex.y, 1.07)}
+                fill="#f3dfae" opacity="0.55"
               />
-              <text
-                x={hex.x} y={hex.y + 0.07} textAnchor="middle"
-                fontSize="0.32" fontWeight="800"
-                fill={hex.number === 6 || hex.number === 8 ? "#c62828" : "#4a3b1a"}
-              >
-                {hex.number}{hex.number === 6 || hex.number === 9 ? "." : ""}
-              </text>
-              <text
-                x={hex.x} y={hex.y + 0.25} textAnchor="middle"
-                fontSize="0.15" letterSpacing="0.02"
-                fill={hex.number === 6 || hex.number === 8 ? "#c62828" : "#8a744a"}
-              >
-                {"•".repeat(pips(hex.number))}
-              </text>
-            </g>
-          )}
-          {robberSelectable && hex.id !== state.robberHexId && (
+            )}
             <polygon
               points={hexPoints(hex.x, hex.y, 0.97)}
-              fill="#facc15" opacity="0.28"
-              className="cursor-pointer"
-              onClick={() => onHex?.(hex.id)}
+              fill={isSea ? "url(#sea)" : isGold ? "url(#gold-hex)" : TERRAIN_FILL[hex.terrain]}
+              stroke={isSea ? "#ffffff26" : "#00000033"}
+              strokeWidth="0.03"
             >
-              <title>Đưa kẻ cướp tới ô này</title>
+              <title>{TERRAIN_LABEL[hex.terrain]}</title>
             </polygon>
-          )}
-        </g>
-      ))}
+            {isSea && wavePaths(hex.id, hex.x, hex.y).map((d, i) => (
+              <path
+                key={i} d={d} fill="none"
+                stroke="#bfe9ff" strokeWidth="0.045" strokeLinecap="round" opacity="0.55"
+              />
+            ))}
+            {imageTerrain && (
+              <image
+                href={TERRAIN_IMAGE[imageTerrain]}
+                x={hex.x - 1.05} y={hex.y - 1.05} width="2.1" height="2.1"
+                clipPath={`url(#clip-hex-${hex.id})`}
+                preserveAspectRatio="xMidYMid slice"
+                transform={`rotate(${(hex.id * 60) % 360} ${hex.x} ${hex.y})`}
+              >
+                <title>{imageTerrain === "desert" ? "Sa mạc" : RESOURCE_LABEL[imageTerrain]}</title>
+              </image>
+            )}
+            {isGold && (
+              <g aria-hidden="true">
+                <text x={hex.x - 0.55} y={hex.y - 0.42} textAnchor="middle" fontSize="0.34">✨</text>
+                <text x={hex.x + 0.55} y={hex.y - 0.42} textAnchor="middle" fontSize="0.34">✨</text>
+                <text x={hex.x} y={hex.y + 0.72} textAnchor="middle" fontSize="0.3">🪙</text>
+              </g>
+            )}
+            <polygon
+              points={hexPoints(hex.x, hex.y, 0.97)}
+              fill="none"
+              stroke={isSea ? "#ffffff1f" : "#3f2d16"}
+              strokeWidth="0.035" opacity="0.55"
+            />
+            {hex.number !== null && (
+              <g>
+                <circle cx={hex.x + 0.03} cy={hex.y + 0.045} r="0.3" fill="#00000055" />
+                <circle
+                  cx={hex.x} cy={hex.y} r="0.3"
+                  fill="#f7ecd2" stroke="#c9b183" strokeWidth="0.03"
+                />
+                <text
+                  x={hex.x} y={hex.y + 0.07} textAnchor="middle"
+                  fontSize="0.32" fontWeight="800"
+                  fill={hex.number === 6 || hex.number === 8 ? "#c62828" : "#4a3b1a"}
+                >
+                  {hex.number}{hex.number === 6 || hex.number === 9 ? "." : ""}
+                </text>
+                <text
+                  x={hex.x} y={hex.y + 0.25} textAnchor="middle"
+                  fontSize="0.15" letterSpacing="0.02"
+                  fill={hex.number === 6 || hex.number === 8 ? "#c62828" : "#8a744a"}
+                >
+                  {"•".repeat(pips(hex.number))}
+                </text>
+              </g>
+            )}
+            {/* Kẻ cướp chỉ xuống ô đất/ô vàng, không xuống biển */}
+            {robberSelectable && !isSea && hex.id !== state.robberHexId && (
+              <polygon
+                points={hexPoints(hex.x, hex.y, 0.97)}
+                fill="#facc15" opacity="0.28"
+                className="cursor-pointer"
+                onClick={() => onHex?.(hex.id)}
+              >
+                <title>Đưa kẻ cướp tới ô này</title>
+              </polygon>
+            )}
+          </g>
+        );
+      })}
 
       {/* Cảng giao dịch */}
       {portGroups.map((g) => (
@@ -177,7 +269,48 @@ export default function Board({
         );
       })}
 
-      {/* Cạnh có thể xây đường */}
+      {/* Thuyền đã đóng: thân thuyền + buồm tam giác giữa cạnh, xoay theo hướng cạnh */}
+      {board.edges.map((e) => {
+        const owner = state.ships?.[e.id];
+        if (!owner) return null;
+        const a = board.vertices[e.v1];
+        const b = board.vertices[e.v2];
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+        const color = colorOf(owner);
+        const ownerName = state.players.find((p) => p.id === owner)?.name ?? "";
+        return (
+          <g key={`ship-${e.id}`}>
+            <line
+              x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+              stroke={color} strokeWidth="0.07" strokeLinecap="round"
+              strokeDasharray="0.12 0.09" opacity="0.9"
+            />
+            <g transform={`translate(${mx.toFixed(3)} ${my.toFixed(3)}) rotate(${angle.toFixed(2)})`}>
+              <title>Thuyền của {ownerName}</title>
+              {/* Buồm tam giác */}
+              <path
+                d="M 0.03 -0.34 L 0.03 0.04 L 0.3 0.04 Z"
+                fill="#ffffff" stroke={color} strokeWidth="0.045" strokeLinejoin="round"
+              />
+              <path
+                d="M -0.03 -0.26 L -0.03 0.04 L -0.22 0.04 Z"
+                fill={color} stroke="#fff" strokeWidth="0.04" strokeLinejoin="round"
+              />
+              {/* Cột buồm */}
+              <line x1="0" y1="-0.38" x2="0" y2="0.12" stroke="#5b3a1a" strokeWidth="0.05" strokeLinecap="round" />
+              {/* Thân thuyền */}
+              <path
+                d="M -0.34 0.08 L 0.34 0.08 L 0.22 0.27 L -0.22 0.27 Z"
+                fill={color} stroke="#fff" strokeWidth="0.05" strokeLinejoin="round"
+              />
+            </g>
+          </g>
+        );
+      })}
+
+      {/* Cạnh có thể xây (đường hoặc thuyền, tùy nút đang chọn) */}
       {validEdges && board.edges.filter((e) => validEdges.has(e.id)).map((e) => {
         const a = board.vertices[e.v1];
         const b = board.vertices[e.v2];
@@ -185,7 +318,7 @@ export default function Board({
           <g key={`valid-edge-${e.id}`} className="cursor-pointer" onClick={() => onEdge?.(e.id)}>
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#facc15" strokeWidth="0.2" strokeLinecap="round" opacity="0.75" className="animate-pulse" />
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth="0.5" />
-            <title>Xây đường tại đây</title>
+            <title>Xây tại đây</title>
           </g>
         );
       })}

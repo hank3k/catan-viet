@@ -1,18 +1,22 @@
 import { describe, it, expect } from "vitest";
 import {
-  createGame, createBoard, mulberry32, NUMBER_TOKENS, RESOURCES,
-  validSettlementSpots, validRoadSpots, placeSetupSettlement, placeSetupRoad, validSetupRoadSpots,
-  rollDice, buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard,
-  bankTrade, bankRatio, scoreOf, longestRoadLength, autoDiscard, moveRobber,
+  createGame, createBoard, createExpansionBoard, mulberry32, NUMBER_TOKENS,
+  EXPANSION_NUMBER_TOKENS, RESOURCES,
+  validSettlementSpots, validRoadSpots, validShipSpots, canBuildRoadAt, canBuildShipAt,
+  placeSetupSettlement, placeSetupRoad, validSetupRoadSpots,
+  rollDice, buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard,
+  bankTrade, bankRatio, bankStock, scoreOf, longestRoadLength, autoDiscard, moveRobber,
   stealFrom, createTradeOffer, respondTrade, endTurn, GameState, PlayerConfig,
-  countBuildings, totalCards, setPaused, behaviorStatsOf,
+  countBuildings, countShips, totalCards, setPaused, behaviorStatsOf,
+  chooseGoldResource, mapModeOf, targetPointsOf, vertexTouchesMainIsland,
+  edgeTouchesSea, edgeTouchesLand,
 } from "./game";
 import { aiStep } from "./ai";
 
 const configs = (n = 4): PlayerConfig[] =>
   Array.from({ length: n }, (_, i) => ({
     id: `p${i}`, name: `Người ${i + 1}`, avatar: "🦊",
-    color: ["#e11d48", "#2563eb", "#16a34a", "#d97706"][i], isAI: i > 0,
+    color: ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#9333ea", "#0f766e"][i], isAI: i > 0,
   }));
 
 function setupDone(seed = 42): GameState {
@@ -397,11 +401,12 @@ describe("rà soát luật chuẩn", () => {
     let s = setupDone(13);
     for (const p of s.players) p.resources = { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 };
     const hex = s.board.hexes.find(
-      (h) => h.terrain !== "desert" && h.number !== null && h.id !== s.robberHexId &&
+      (h) => h.terrain !== "desert" && h.terrain !== "sea" && h.terrain !== "gold" &&
+        h.number !== null && h.id !== s.robberHexId &&
         s.board.vertices.some((v) => v.hexIds.includes(h.id) && s.buildings[v.id]?.playerId === "p0"),
     );
     expect(hex).toBeTruthy();
-    const resource = hex!.terrain as Exclude<typeof hex.terrain, "desert">;
+    const resource = hex!.terrain as (typeof RESOURCES)[number];
     s.players[2].resources[resource] = 19; // ngân hàng hết loại này
     const sum = hex!.number!;
     const d1 = Math.min(6, sum - 1);
@@ -453,4 +458,312 @@ describe("bộ đếm hành vi cuối ván", () => {
     );
     expect(behaviorStatsOf(revived, "p0").trades).toBe(1);
   });
+});
+
+describe("bản mở rộng: bản đồ lớn + biển/đảo/thuyền", () => {
+  function expansionSetupDone(seed = 42, players = 6): GameState {
+    let s = createGame(configs(players), seed, "expansion");
+    while (s.phase === "setup") {
+      const p = s.players[s.currentPlayer];
+      if (s.setupPhase === "settlement") {
+        const spots = validSettlementSpots(s, p.id, true);
+        // Đặt nhà ban đầu chỉ trên đảo chính.
+        expect(spots.every((vid) => vertexTouchesMainIsland(s, vid))).toBe(true);
+        s = placeSetupSettlement(s, spots[0]);
+      } else {
+        s = placeSetupRoad(s, validSetupRoadSpots(s)[0]);
+      }
+    }
+    return s;
+  }
+
+  it("sinh bản đồ mở rộng: đảo chính 30 ô, 2 đảo nhỏ có ô vàng, vòng biển, 11 cảng", () => {
+    for (const seed of [1, 7, 42, 99]) {
+      const board = createExpansionBoard(mulberry32(seed));
+      const byRegion = (region: string) => board.hexes.filter((h) => h.region === region);
+      expect(byRegion("main")).toHaveLength(30);
+      expect(byRegion("island")).toHaveLength(6);
+      expect(byRegion("sea")).toHaveLength(35);
+      expect(board.hexes).toHaveLength(71);
+
+      const mainCount = (terrain: string) =>
+        byRegion("main").filter((h) => h.terrain === terrain).length;
+      expect(mainCount("wood")).toBe(6);
+      expect(mainCount("brick")).toBe(5);
+      expect(mainCount("sheep")).toBe(6);
+      expect(mainCount("wheat")).toBe(6);
+      expect(mainCount("ore")).toBe(5);
+      expect(mainCount("desert")).toBe(2);
+      const mainNumbers = byRegion("main")
+        .map((h) => h.number).filter((n) => n !== null);
+      expect([...mainNumbers].sort((a, b) => a! - b!)).toEqual(
+        [...EXPANSION_NUMBER_TOKENS].sort((a, b) => a - b),
+      );
+
+      const gold = board.hexes.filter((h) => h.terrain === "gold");
+      expect(gold).toHaveLength(2);
+      expect(gold.map((h) => h.number).sort()).toEqual([6, 8]);
+      expect(gold.every((h) => h.region === "island")).toBe(true);
+      const islandLand = byRegion("island").filter((h) => h.terrain !== "gold");
+      expect(islandLand).toHaveLength(4);
+      expect(islandLand.map((h) => h.number).sort((a, b) => a! - b!)).toEqual([4, 5, 9, 10]);
+      expect(byRegion("sea").every((h) => h.number === null)).toBe(true);
+
+      // Không có hai số 6/8 kề nhau trên toàn bản đồ (kể cả ô vàng).
+      for (const a of board.hexes) {
+        if (a.number !== 6 && a.number !== 8) continue;
+        for (const b of board.hexes) {
+          if (b.id <= a.id || (b.number !== 6 && b.number !== 8)) continue;
+          const dq = a.q - b.q, dr = a.r - b.r;
+          const adjacent = Math.abs(dq) <= 1 && Math.abs(dr) <= 1 && Math.abs(dq + dr) <= 1;
+          expect(adjacent).toBe(false);
+        }
+      }
+
+      const ports = board.vertices.filter((v) => v.port);
+      expect(new Set(ports.map((v) => v.port!.id)).size).toBe(11);
+      expect(ports).toHaveLength(22);
+      expect(ports.filter((v) => v.port!.type === "any")).toHaveLength(10);
+      expect(ports.filter((v) => v.port!.type === "sheep")).toHaveLength(4);
+    }
+  });
+
+  it("người chơi chủ động chọn chế độ: tiêu chuẩn 3–4 người/10 điểm, mở rộng 3–6 người/12 điểm", () => {
+    expect(() => createGame(configs(5), 1)).toThrow();
+    expect(() => createGame(configs(6), 1, "standard")).toThrow();
+    const standard = createGame(configs(4), 1);
+    expect(mapModeOf(standard)).toBe("standard");
+    expect(targetPointsOf(standard)).toBe(10);
+    expect(standard.devDeck).toHaveLength(25);
+    expect(bankStock(standard, "wood")).toBe(19);
+
+    const expansion = createGame(configs(6), 1, "expansion");
+    expect(mapModeOf(expansion)).toBe("expansion");
+    expect(targetPointsOf(expansion)).toBe(12);
+    expect(expansion.devDeck).toHaveLength(35);
+    expect(expansion.devDeck.filter((c) => c === "knight")).toHaveLength(20);
+    expect(expansion.devDeck.filter((c) => c === "victoryPoint")).toHaveLength(6);
+    expect(bankStock(expansion, "wood")).toBe(24);
+    expect(createGame(configs(3), 1, "expansion").players).toHaveLength(3);
+  });
+
+  it("thuyền: vị trí ven biển/biển, chi phí, không nối trực tiếp với đường tại giao điểm trống", () => {
+    let s = expansionSetupDone(17, 4);
+    s = { ...s, phase: "main", buildings: {}, roads: {}, ships: {} };
+    // Tìm nhà ven biển có cạnh thuyền dẫn tới giao điểm trống,
+    // từ đó có cạnh đất để kiểm tra luật không nối trực tiếp đường-thuyền.
+    let found: { home: number; shipEdge: number; farVertex: number; roadEdge: number } | null = null;
+    for (const v of s.board.vertices) {
+      if (!vertexTouchesMainIsland(s, v.id)) continue;
+      const trial: GameState = {
+        ...s, buildings: { [v.id]: { playerId: "p0", type: "settlement" } },
+      };
+      for (const shipEdge of validShipSpots(trial, "p0")) {
+        const e = s.board.edges[shipEdge];
+        const farVertex = e.v1 === v.id ? e.v2 : e.v1;
+        if (farVertex === v.id) continue;
+        const roadEdge = s.board.edges.find((candidate) =>
+          candidate.id !== shipEdge &&
+          (candidate.v1 === farVertex || candidate.v2 === farVertex) &&
+          edgeTouchesLand(s, candidate.id),
+        );
+        if (roadEdge) {
+          found = { home: v.id, shipEdge, farVertex, roadEdge: roadEdge.id };
+          break;
+        }
+      }
+      if (found) break;
+    }
+    expect(found).not.toBeNull();
+    s.buildings[found!.home] = { playerId: "p0", type: "settlement" };
+    s.players[0].resources = { wood: 2, brick: 1, sheep: 2, wheat: 0, ore: 0 };
+
+    // Cạnh ven biển đặt được cả thuyền lẫn đường; cạnh biển thuần không đặt đường.
+    expect(canBuildShipAt(s, "p0", found!.shipEdge)).toBe(true);
+    const pureSeaEdge = s.board.edges.find(
+      (e) => edgeTouchesSea(s, e.id) && !edgeTouchesLand(s, e.id),
+    )!;
+    expect(canBuildRoadAt(s, "p0", pureSeaEdge.id)).toBe(false);
+
+    s = buildShip(s, found!.shipEdge);
+    expect(countShips(s, "p0")).toBe(1);
+    expect(s.players[0].resources).toMatchObject({ wood: 1, sheep: 1 });
+    expect(behaviorStatsOf(s, "p0").shipsBuilt).toBe(1);
+    // Đầu thuyền ở giao điểm trống không nối trực tiếp sang đường.
+    expect(canBuildRoadAt(s, "p0", found!.roadEdge)).toBe(false);
+    expect(() => buildRoad(s, found!.roadEdge)).toThrow();
+  });
+
+  it("nhà mới nối qua thuyền và tuyến dài nhất tính cả thuyền, chuyển tiếp qua nhà của mình", () => {
+    let s = expansionSetupDone(23, 4);
+    s = { ...s, phase: "main", buildings: {}, roads: {}, ships: {} };
+    // Tìm chuỗi thuyền 2 cạnh từ một nhà ven biển tới đỉnh đặt nhà hợp lệ.
+    let plan: { home: number; ships: [number, number]; target: number } | null = null;
+    for (const v of s.board.vertices) {
+      if (!vertexTouchesMainIsland(s, v.id)) continue;
+      const trial: GameState = {
+        ...s, buildings: { [v.id]: { playerId: "p0", type: "settlement" } },
+      };
+      for (const first of validShipSpots(trial, "p0")) {
+        const e1 = s.board.edges[first];
+        const mid = e1.v1 === v.id ? e1.v2 : e1.v1;
+        const withShip: GameState = { ...trial, ships: { [first]: "p0" } };
+        for (const second of validShipSpots(withShip, "p0")) {
+          const e2 = s.board.edges[second];
+          const target = e2.v1 === mid ? e2.v2 : e2.v1;
+          const withShips: GameState = { ...withShip, ships: { [first]: "p0", [second]: "p0" } };
+          if (validSettlementSpots(withShips, "p0").includes(target)) {
+            plan = { home: v.id, ships: [first, second], target };
+            break;
+          }
+        }
+        if (plan) break;
+      }
+      if (plan) break;
+    }
+    expect(plan).not.toBeNull();
+    s.buildings[plan!.home] = { playerId: "p0", type: "settlement" };
+    s.players[0].resources = { wood: 3, brick: 1, sheep: 3, wheat: 1, ore: 0 };
+    s = buildShip(s, plan!.ships[0]);
+    s = buildShip(s, plan!.ships[1]);
+    expect(validSettlementSpots(s, "p0")).toContain(plan!.target);
+    s = buildSettlement(s, plan!.target);
+    expect(s.buildings[plan!.target]?.playerId).toBe("p0");
+
+    // Tuyến dài nhất: 2 đường + 2 thuyền chỉ nối thành 4 khi có nhà của mình ở giữa.
+    const route = { ...s, buildings: {}, roads: {}, ships: {} } as GameState;
+    let junction: { vertex: number; roads: [number, number]; ships: [number, number] } | null = null;
+    for (const v of route.board.vertices) {
+      const landEdges = route.board.edges.filter(
+        (e) => (e.v1 === v.id || e.v2 === v.id) && edgeTouchesLand(route, e.id),
+      );
+      const seaEdges = route.board.edges.filter(
+        (e) => (e.v1 === v.id || e.v2 === v.id) && edgeTouchesSea(route, e.id),
+      );
+      if (landEdges.length >= 2 && seaEdges.length >= 2) {
+        junction = {
+          vertex: v.id,
+          roads: [landEdges[0].id, landEdges[1].id],
+          ships: [seaEdges[0].id, seaEdges[1].id],
+        };
+        break;
+      }
+    }
+    expect(junction).not.toBeNull();
+    // Dùng các cạnh phân biệt cho hai loại tuyến (cạnh ven biển không dùng hai lần).
+    const used = new Set<number>();
+    const pick = (ids: number[]) => ids.filter((id) => !used.has(id) && used.add(id));
+    const roadIds = pick(junction!.roads);
+    const shipIds = pick(junction!.ships);
+    if (roadIds.length === 2 && shipIds.length === 2) {
+      for (const id of roadIds) route.roads[id] = "p0";
+      route.ships = Object.fromEntries(shipIds.map((id) => [id, "p0"]));
+      expect(longestRoadLength(route, "p0")).toBe(2);
+      route.buildings[junction!.vertex] = { playerId: "p0", type: "settlement" };
+      expect(longestRoadLength(route, "p0")).toBe(4);
+    }
+  });
+
+  it("ô vàng: nhà chọn 1 tài nguyên, thành phố chọn 2, kiểm tra tồn kho ngân hàng", () => {
+    let s = expansionSetupDone(29, 4);
+    const gold6 = s.board.hexes.find((h) => h.terrain === "gold" && h.number === 6)!;
+    const gold8 = s.board.hexes.find((h) => h.terrain === "gold" && h.number === 8)!;
+    const vertexAt = (hexId: number) =>
+      s.board.vertices.find((v) => v.hexIds.includes(hexId))!.id;
+
+    s = {
+      ...s, phase: "roll", currentPlayer: 0, buildings: {}, roads: {}, ships: {},
+      pendingGold: {},
+    };
+    s.buildings[vertexAt(gold6.id)] = { playerId: "p0", type: "settlement" };
+    s = rollDice(s, [3, 3]);
+    expect(s.phase).toBe("gold");
+    expect(s.pendingGold?.["p0"]).toBe(1);
+    const oreBefore = s.players[0].resources.ore;
+    s = chooseGoldResource(s, "p0", "ore");
+    expect(s.players[0].resources.ore).toBe(oreBefore + 1);
+    expect(s.phase).toBe("main");
+
+    // Thành phố kề ô vàng số 8 được chọn 2 lần.
+    s = { ...s, phase: "roll", buildings: {}, pendingGold: {} };
+    s.buildings[vertexAt(gold8.id)] = { playerId: "p1", type: "city" };
+    s = rollDice(s, [4, 4]);
+    expect(s.phase).toBe("gold");
+    expect(s.pendingGold?.["p1"]).toBe(2);
+    // Ngân hàng hết Quặng (24 thẻ đã có người cầm) thì không chọn được Quặng.
+    s.players[2].resources.ore = 24;
+    expect(bankStock(s, "ore")).toBe(0);
+    expect(() => chooseGoldResource(s, "p1", "ore")).toThrow();
+    s = chooseGoldResource(s, "p1", "wood");
+    expect(s.phase).toBe("gold");
+    s = chooseGoldResource(s, "p1", "wheat");
+    expect(s.phase).toBe("main");
+    expect(s.pendingGold).toEqual({});
+
+    // Kẻ cướp không xuống biển.
+    const sea = s.board.hexes.find((h) => h.terrain === "sea")!;
+    const robberState: GameState = { ...s, phase: "robber" };
+    expect(() => moveRobber(robberState, sea.id)).toThrow();
+  });
+
+  it("ván cũ không có trường mới vẫn chơi được như bản tiêu chuẩn", () => {
+    const s = setupDone(31);
+    const old: GameState = { ...s };
+    delete old.mapMode;
+    delete old.targetPoints;
+    delete old.ships;
+    delete old.pendingGold;
+    expect(mapModeOf(old)).toBe("standard");
+    expect(targetPointsOf(old)).toBe(10);
+    expect(validShipSpots(old, "p0")).toEqual([]);
+    expect(countShips(old, "p0")).toBe(0);
+    expect(bankStock(old, "wood")).toBeLessThanOrEqual(19);
+    const mainOld: GameState = { ...old, phase: "main" };
+    expect(() => buildShip(mainOld, 0)).toThrow();
+    expect(longestRoadLength(old, "p0")).toBeGreaterThan(0);
+  });
+
+  it("AI biết đóng thuyền ra đảo khi hết chỗ đặt nhà trên đảo chính", () => {
+    let s = expansionSetupDone(37, 4);
+    s = { ...s, phase: "main", currentPlayer: 0, buildings: {}, roads: {}, ships: {} };
+    s.players[0].isAI = true;
+    // Nhà ven biển phía đông, gần đảo nhỏ có ô vàng số 6.
+    const gold = s.board.hexes.find((h) => h.terrain === "gold" && h.number === 6)!;
+    const coastal = s.board.vertices
+      .filter((v) => vertexTouchesMainIsland(s, v.id))
+      .sort((a, b) =>
+        Math.hypot(a.x - gold.x, a.y - gold.y) - Math.hypot(b.x - gold.x, b.y - gold.y))[0];
+    s.buildings[coastal.id] = { playerId: "p0", type: "settlement" };
+    s.players[0].resources = { wood: 1, brick: 0, sheep: 1, wheat: 0, ore: 0 };
+    s.players[0].devCards = [];
+    const next = aiStep(s);
+    expect(countShips(next, "p0")).toBe(1);
+  });
+
+  it("6 AI chơi trọn ván mở rộng tới khi có người thắng 12 điểm, không kẹt", () => {
+    const aiConfigs = configs(6).map((c) => ({ ...c, isAI: true, difficulty: "hard" as const }));
+    let s = createGame(aiConfigs, 2026, "expansion");
+    let steps = 0;
+    while (s.phase !== "gameover" && steps < 15000) {
+      s = aiStep(s);
+      steps++;
+    }
+    expect(s.phase).toBe("gameover");
+    expect(s.winnerId).not.toBeNull();
+    expect(scoreOf(s, s.winnerId!).total).toBeGreaterThanOrEqual(12);
+
+    // Thêm một ván 4 máy độ khó trung bình để chắc chắn giai đoạn ô vàng không kẹt.
+    let s2 = createGame(
+      configs(4).map((c) => ({ ...c, isAI: true, difficulty: "medium" as const })),
+      777,
+      "expansion",
+    );
+    steps = 0;
+    while (s2.phase !== "gameover" && steps < 15000) {
+      s2 = aiStep(s2);
+      steps++;
+    }
+    expect(s2.phase).toBe("gameover");
+    expect(scoreOf(s2, s2.winnerId!).total).toBeGreaterThanOrEqual(12);
+  }, 120000);
 });

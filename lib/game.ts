@@ -5,11 +5,12 @@
 // ============================================================
 
 export type Resource = "wood" | "brick" | "sheep" | "wheat" | "ore";
-export type Terrain = Resource | "desert";
+export type Terrain = Resource | "desert" | "sea" | "gold";
+export type MapMode = "standard" | "expansion";
 export type DevCardType = "knight" | "roadBuilding" | "yearOfPlenty" | "monopoly" | "victoryPoint";
 export type Difficulty = "easy" | "medium" | "hard";
 export type Phase =
-  | "setup" | "roll" | "main" | "discard" | "robber" | "steal" | "gameover";
+  | "setup" | "roll" | "main" | "discard" | "robber" | "steal" | "gold" | "gameover";
 
 export const RESOURCES: Resource[] = ["wood", "brick", "sheep", "wheat", "ore"];
 
@@ -20,10 +21,12 @@ export const RESOURCE_ICON: Record<Resource, string> = {
   wood: "🌲", brick: "🧱", sheep: "🐑", wheat: "🌾", ore: "⛰️",
 };
 export const TERRAIN_LABEL: Record<Terrain, string> = {
-  wood: "Rừng", brick: "Đồi", sheep: "Đồng cỏ", wheat: "Cánh đồng", ore: "Núi", desert: "Sa mạc",
+  wood: "Rừng", brick: "Đồi", sheep: "Đồng cỏ", wheat: "Cánh đồng", ore: "Núi",
+  desert: "Sa mạc", sea: "Biển", gold: "Đảo vàng",
 };
 export const TERRAIN_ICON: Record<Terrain, string> = {
-  wood: "🌲", brick: "🧱", sheep: "🐑", wheat: "🌾", ore: "⛰️", desert: "🏜️",
+  wood: "🌲", brick: "🧱", sheep: "🐑", wheat: "🌾", ore: "⛰️",
+  desert: "🏜️", sea: "🌊", gold: "✨",
 };
 export const DEV_LABEL: Record<DevCardType, string> = {
   knight: "Hiệp sĩ",
@@ -43,17 +46,23 @@ export const DEV_DESCRIPTION: Record<DevCardType, string> = {
 export type ResourceHand = Record<Resource, number>;
 export const emptyHand = (): ResourceHand => ({ wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 });
 
-export const COSTS: Record<"road" | "settlement" | "city" | "devCard", Partial<ResourceHand>> = {
+export const COSTS: Record<"road" | "ship" | "settlement" | "city" | "devCard", Partial<ResourceHand>> = {
   road: { wood: 1, brick: 1 },
+  ship: { wood: 1, sheep: 1 },
   settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 },
   city: { wheat: 2, ore: 3 },
   devCard: { sheep: 1, wheat: 1, ore: 1 },
 };
-export const LIMITS = { road: 15, settlement: 5, city: 4 };
+export const LIMITS = { road: 15, ship: 15, settlement: 5, city: 4 };
 export const WIN_SCORE = 10;
 
 export interface Port { id?: number; type: Resource | "any"; ratio: 2 | 3 }
-export interface Hex { id: number; q: number; r: number; x: number; y: number; terrain: Terrain; number: number | null }
+export interface Hex {
+  id: number; q: number; r: number; x: number; y: number;
+  terrain: Terrain; number: number | null;
+  /** Vùng của ô trong bản mở rộng; ván cũ không có trường này được coi là đảo chính. */
+  region?: "main" | "island" | "sea";
+}
 export interface Vertex { id: number; x: number; y: number; hexIds: number[]; port: Port | null }
 export interface Edge { id: number; v1: number; v2: number; hexIds: number[] }
 export interface Board { hexes: Hex[]; vertices: Vertex[]; edges: Edge[] }
@@ -75,12 +84,13 @@ export interface PlayerBehaviorStats {
   devCardsBought: number;
   steals: number;
   roadsBuilt: number;
+  shipsBuilt: number;
   settlementsBuilt: number;
   citiesBuilt: number;
 }
 export const emptyBehaviorStats = (): PlayerBehaviorStats => ({
   harvested: 0, trades: 0, devCardsBought: 0, steals: 0,
-  roadsBuilt: 0, settlementsBuilt: 0, citiesBuilt: 0,
+  roadsBuilt: 0, shipsBuilt: 0, settlementsBuilt: 0, citiesBuilt: 0,
 });
 
 export interface PlayerConfig {
@@ -89,10 +99,16 @@ export interface PlayerConfig {
 }
 
 export interface GameState {
+  /** Chế độ bản đồ; thiếu trường này (ván cũ) nghĩa là bản đồ tiêu chuẩn. */
+  mapMode?: MapMode;
+  /** Điểm thắng của ván; thiếu trường này thì suy ra từ mapMode. */
+  targetPoints?: number;
   board: Board;
   players: Player[];
   buildings: Record<number, Building>;
   roads: Record<number, string>; // edgeId -> playerId
+  /** Thuyền của bản mở rộng: edgeId -> playerId (tùy chọn cho ván cũ). */
+  ships?: Record<number, string>;
   currentPlayer: number; // chỉ số trong players
   phase: Phase;
   setupOrder: number[];
@@ -108,6 +124,8 @@ export interface GameState {
   /** Lần cướp thẻ gần nhất (để hiện popup cho hai người liên quan; tùy chọn cho ván cũ). */
   lastSteal?: { id: number; byId: string; fromId: string; resource: Resource } | null;
   pendingDiscards: Record<string, number>;
+  /** Số lượt chọn tài nguyên từ ô vàng đang chờ mỗi người chơi (tùy chọn cho ván cũ). */
+  pendingGold?: Record<string, number>;
   devDeck: DevCardType[];
   devPlayedThisTurn: boolean;
   freeRoads: number;
@@ -166,11 +184,57 @@ const TERRAIN_POOL: Terrain[] = [
 ];
 export const NUMBER_TOKENS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 
+/** Đảo chính bản mở rộng: 30 ô đất, các hàng 3-4-5-6-5-4-3. */
+const EXPANSION_TERRAIN_POOL: Terrain[] = [
+  ...Array<Terrain>(6).fill("wood"),
+  ...Array<Terrain>(5).fill("brick"),
+  ...Array<Terrain>(6).fill("sheep"),
+  ...Array<Terrain>(6).fill("wheat"),
+  ...Array<Terrain>(5).fill("ore"),
+  "desert", "desert",
+];
+export const EXPANSION_NUMBER_TOKENS = [
+  2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
+  8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12,
+];
+const EXPANSION_MAIN_ROWS: Record<number, [number, number]> = {
+  "-3": [0, 2], "-2": [-1, 2], "-1": [-2, 2], "0": [-3, 2],
+  "1": [-3, 1], "2": [-3, 0], "3": [-3, -1],
+};
+/**
+ * Hai đảo nhỏ ở phía đông và phía tây, mỗi đảo 3 ô (1 ô vàng + 2 ô đất),
+ * cách đảo chính đúng một ô biển để thuyền phải vượt biển mới tới được.
+ */
+const EXPANSION_ISLANDS: { q: number; r: number; goldNumber: number }[][] = [
+  [
+    { q: 4, r: -2, goldNumber: 6 },
+    { q: 5, r: -2, goldNumber: 0 },
+    { q: 4, r: -1, goldNumber: 0 },
+  ],
+  [
+    { q: -5, r: 1, goldNumber: 8 },
+    { q: -6, r: 1, goldNumber: 0 },
+    { q: -5, r: 2, goldNumber: 0 },
+  ],
+];
+const AXIAL_DIRECTIONS = [
+  [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1],
+] as const;
+
 export function hexCoords(): { q: number; r: number }[] {
   const coords: { q: number; r: number }[] = [];
   for (let r = -2; r <= 2; r++) {
     const qMin = Math.max(-2, -r - 2);
     const qMax = Math.min(2, -r + 2);
+    for (let q = qMin; q <= qMax; q++) coords.push({ q, r });
+  }
+  return coords;
+}
+
+export function expansionMainCoords(): { q: number; r: number }[] {
+  const coords: { q: number; r: number }[] = [];
+  for (let r = -3; r <= 3; r++) {
+    const [qMin, qMax] = EXPANSION_MAIN_ROWS[r];
     for (let q = qMin; q <= qMax; q++) coords.push({ q, r });
   }
   return coords;
@@ -220,90 +284,217 @@ function buildGeometry(coords: { q: number; r: number }[]) {
   return { centers, vertices, edges };
 }
 
-export function createBoard(rng: () => number = Math.random): Board {
-  const coords = hexCoords();
-  const { centers, vertices, edges } = buildGeometry(coords);
-  // Kề nhau theo tọa độ trục
-  const adjacent = (a: number, b: number) => {
-    const dq = coords[a].q - coords[b].q;
-    const dr = coords[a].r - coords[b].r;
-    return Math.abs(dq) <= 1 && Math.abs(dr) <= 1 && Math.abs(dq + dr) <= 1 && (dq !== 0 || dr !== 0);
-  };
+const axialAdjacent = (
+  a: { q: number; r: number }, b: { q: number; r: number },
+): boolean => {
+  const dq = a.q - b.q;
+  const dr = a.r - b.r;
+  return Math.abs(dq) <= 1 && Math.abs(dr) <= 1 && Math.abs(dq + dr) <= 1 && (dq !== 0 || dr !== 0);
+};
+
+/** Trộn địa hình + thẻ số cho một đảo, thử lại để không có hai số 6/8 kề nhau. */
+function assignTerrainAndNumbers(
+  coords: { q: number; r: number }[],
+  terrainPool: Terrain[],
+  tokens: number[],
+  rng: () => number,
+): { terrains: Terrain[]; numbers: (number | null)[] } {
   let terrains: Terrain[] = [];
   let numbers: (number | null)[] = [];
-  // Thử lại cho tới khi không có hai số 6/8 kề nhau (luật Catan)
-  for (let attempt = 0; attempt < 500; attempt++) {
-    terrains = shuffle(TERRAIN_POOL, rng);
-    const tokens = shuffle(NUMBER_TOKENS, rng);
+  for (let attempt = 0; attempt < 800; attempt++) {
+    terrains = shuffle(terrainPool, rng);
+    const shuffledTokens = shuffle(tokens, rng);
     let ti = 0;
-    numbers = terrains.map((t) => (t === "desert" ? null : tokens[ti++]));
+    numbers = terrains.map((t) => (t === "desert" || t === "sea" ? null : shuffledTokens[ti++]));
     let ok = true;
-    for (let i = 0; i < 19 && ok; i++) {
+    for (let i = 0; i < coords.length && ok; i++) {
       if (numbers[i] !== 6 && numbers[i] !== 8) continue;
-      for (let j = i + 1; j < 19; j++) {
-        if ((numbers[j] === 6 || numbers[j] === 8) && adjacent(i, j)) { ok = false; break; }
+      for (let j = i + 1; j < coords.length; j++) {
+        if ((numbers[j] === 6 || numbers[j] === 8) && axialAdjacent(coords[i], coords[j])) {
+          ok = false;
+          break;
+        }
       }
     }
     if (ok) break;
   }
-  const hexes: Hex[] = coords.map((c, i) => ({
-    id: i, q: c.q, r: c.r, x: centers[i].x, y: centers[i].y,
-    terrain: terrains[i], number: numbers[i],
-  }));
-  // 9 cảng trên 9 cạnh ven biển, rải đều quanh bản đồ.
-  // Theo luật chuẩn, cả hai giao điểm ở hai đầu cạnh cảng đều được hưởng tỷ lệ cảng.
+  return { terrains, numbers };
+}
+
+/**
+ * Đặt cảng trên các cạnh ven biển của đảo chính, rải đều quanh đảo.
+ * Cả hai giao điểm ở hai đầu cạnh cảng đều hưởng tỷ lệ cảng.
+ */
+function placePorts(
+  hexes: Hex[], vertices: Vertex[], edges: Edge[],
+  portTypes: Omit<Port, "id">[], rng: () => number,
+) {
+  const mainHexes = hexes.filter((h) => (h.region ?? "main") === "main");
+  const cx = mainHexes.reduce((sum, h) => sum + h.x, 0) / Math.max(1, mainHexes.length);
+  const cy = mainHexes.reduce((sum, h) => sum + h.y, 0) / Math.max(1, mainHexes.length);
   const coastalEdges = edges
-    .filter((e) => e.hexIds.length === 1)
+    .filter((e) => {
+      const touched = e.hexIds.map((id) => hexes[id]);
+      const touchesMain = touched.some((h) => (h.region ?? "main") === "main");
+      const touchesSeaOrOutside = touched.length === 1 || touched.some((h) => h.terrain === "sea");
+      return touchesMain && touchesSeaOrOutside;
+    })
     .map((e) => {
       const a = vertices[e.v1];
       const b = vertices[e.v2];
-      return { edge: e, angle: Math.atan2((a.y + b.y) / 2, (a.x + b.x) / 2) };
+      return { edge: e, angle: Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx) };
     })
     .sort((a, b) => a.angle - b.angle);
-  const portTypes: Omit<Port, "id">[] = shuffle(
-    [
-      { type: "any" as const, ratio: 3 as const }, { type: "any" as const, ratio: 3 as const },
-      { type: "any" as const, ratio: 3 as const }, { type: "any" as const, ratio: 3 as const },
-      ...RESOURCES.map((r) => ({ type: r, ratio: 2 as const })),
-    ],
-    rng,
-  );
+  const shuffledTypes = shuffle(portTypes, rng);
   const usedVertices = new Set<number>();
-  for (let i = 0; i < 9; i++) {
-    let idx = Math.floor((i * coastalEdges.length) / 9);
+  for (let i = 0; i < shuffledTypes.length && coastalEdges.length; i++) {
+    let idx = Math.floor((i * coastalEdges.length) / shuffledTypes.length);
+    let guard = 0;
     while (
-      usedVertices.has(coastalEdges[idx].edge.v1) ||
-      usedVertices.has(coastalEdges[idx].edge.v2)
+      guard < coastalEdges.length &&
+      (usedVertices.has(coastalEdges[idx].edge.v1) ||
+        usedVertices.has(coastalEdges[idx].edge.v2))
     ) {
       idx = (idx + 1) % coastalEdges.length;
+      guard += 1;
     }
+    if (guard >= coastalEdges.length) break;
     const { edge } = coastalEdges[idx];
-    const port: Port = { id: i, ...portTypes[i] };
+    const port: Port = { id: i, ...shuffledTypes[i] };
     vertices[edge.v1].port = port;
     vertices[edge.v2].port = port;
     usedVertices.add(edge.v1);
     usedVertices.add(edge.v2);
   }
+}
+
+export function createBoard(
+  rng: () => number = Math.random,
+  mapMode: MapMode = "standard",
+): Board {
+  if (mapMode === "expansion") return createExpansionBoard(rng);
+  const coords = hexCoords();
+  const { centers, vertices, edges } = buildGeometry(coords);
+  const { terrains, numbers } = assignTerrainAndNumbers(coords, TERRAIN_POOL, NUMBER_TOKENS, rng);
+  const hexes: Hex[] = coords.map((c, i) => ({
+    id: i, q: c.q, r: c.r, x: centers[i].x, y: centers[i].y,
+    terrain: terrains[i], number: numbers[i], region: "main",
+  }));
+  placePorts(hexes, vertices, edges, [
+    { type: "any", ratio: 3 }, { type: "any", ratio: 3 },
+    { type: "any", ratio: 3 }, { type: "any", ratio: 3 },
+    ...RESOURCES.map((r) => ({ type: r, ratio: 2 as const })),
+  ], rng);
   return { hexes, vertices, edges };
 }
 
-export function createDevDeck(rng: () => number = Math.random): DevCardType[] {
-  const deck: DevCardType[] = [
-    ...Array<DevCardType>(14).fill("knight"),
-    ...Array<DevCardType>(5).fill("victoryPoint"),
-    ...Array<DevCardType>(2).fill("roadBuilding"),
-    ...Array<DevCardType>(2).fill("yearOfPlenty"),
-    ...Array<DevCardType>(2).fill("monopoly"),
-  ];
+/**
+ * Bản đồ mở rộng: đảo chính 30 ô đất (2 sa mạc), vòng biển bao quanh,
+ * hai đảo nhỏ tách biệt bởi biển, mỗi đảo có 1 ô vàng.
+ */
+export function createExpansionBoard(rng: () => number = Math.random): Board {
+  const mainCoords = expansionMainCoords();
+  const islandSpecs = EXPANSION_ISLANDS.flat();
+  const islandCoords = islandSpecs.map(({ q, r }) => ({ q, r }));
+  const landKeys = new Set([...mainCoords, ...islandCoords].map((c) => `${c.q},${c.r}`));
+  const seaKeySet = new Set<string>();
+  for (const c of [...mainCoords, ...islandCoords]) {
+    for (const [dq, dr] of AXIAL_DIRECTIONS) {
+      const key = `${c.q + dq},${c.r + dr}`;
+      if (!landKeys.has(key)) seaKeySet.add(key);
+    }
+  }
+  const seaCoords = [...seaKeySet]
+    .map((key) => {
+      const [q, r] = key.split(",").map(Number);
+      return { q, r };
+    })
+    .sort((a, b) => a.r - b.r || a.q - b.q);
+  const coords = [...mainCoords, ...islandCoords, ...seaCoords];
+  const { centers, vertices, edges } = buildGeometry(coords);
+
+  const main = assignTerrainAndNumbers(
+    mainCoords, EXPANSION_TERRAIN_POOL, EXPANSION_NUMBER_TOKENS, rng,
+  );
+  // Đảo nhỏ: ô vàng cố định số 6 (đông) và 8 (tây); 4 ô đất còn lại trộn
+  // địa hình/thẻ số vừa phải, không có số 6/8 nên không kề đỏ với ô vàng.
+  const islandTerrains = shuffle<Terrain>(["wood", "sheep", "wheat", "ore"], rng);
+  const islandNumbers = shuffle([4, 5, 9, 10], rng);
+  let islandLandIndex = 0;
+
+  const hexes: Hex[] = coords.map((c, i) => {
+    const base = { id: i, q: c.q, r: c.r, x: centers[i].x, y: centers[i].y };
+    if (i < mainCoords.length) {
+      return { ...base, terrain: main.terrains[i], number: main.numbers[i], region: "main" as const };
+    }
+    if (i < mainCoords.length + islandCoords.length) {
+      const spec = islandSpecs[i - mainCoords.length];
+      if (spec.goldNumber > 0) {
+        return { ...base, terrain: "gold" as const, number: spec.goldNumber, region: "island" as const };
+      }
+      const terrain = islandTerrains[islandLandIndex];
+      const number = islandNumbers[islandLandIndex];
+      islandLandIndex += 1;
+      return { ...base, terrain, number, region: "island" as const };
+    }
+    return { ...base, terrain: "sea" as const, number: null, region: "sea" as const };
+  });
+
+  // 11 cảng quanh đảo chính: 5 cảng 3:1, mỗi tài nguyên một cảng 2:1, thêm 1 cảng Cừu 2:1.
+  placePorts(hexes, vertices, edges, [
+    { type: "any", ratio: 3 }, { type: "any", ratio: 3 }, { type: "any", ratio: 3 },
+    { type: "any", ratio: 3 }, { type: "any", ratio: 3 },
+    ...RESOURCES.map((r) => ({ type: r, ratio: 2 as const })),
+    { type: "sheep", ratio: 2 },
+  ], rng);
+  return { hexes, vertices, edges };
+}
+
+export function createDevDeck(
+  rng: () => number = Math.random,
+  mapMode: MapMode = "standard",
+): DevCardType[] {
+  const deck: DevCardType[] = mapMode === "expansion"
+    ? [
+        // Bản mở rộng: 35 lá (20 hiệp sĩ, 6 điểm, mỗi loại tiến bộ 3 lá).
+        ...Array<DevCardType>(20).fill("knight"),
+        ...Array<DevCardType>(6).fill("victoryPoint"),
+        ...Array<DevCardType>(3).fill("roadBuilding"),
+        ...Array<DevCardType>(3).fill("yearOfPlenty"),
+        ...Array<DevCardType>(3).fill("monopoly"),
+      ]
+    : [
+        ...Array<DevCardType>(14).fill("knight"),
+        ...Array<DevCardType>(5).fill("victoryPoint"),
+        ...Array<DevCardType>(2).fill("roadBuilding"),
+        ...Array<DevCardType>(2).fill("yearOfPlenty"),
+        ...Array<DevCardType>(2).fill("monopoly"),
+      ];
   return shuffle(deck, rng);
 }
 
-export function createGame(configs: PlayerConfig[], seed?: number): GameState {
-  if (configs.length < 3 || configs.length > 4) {
-    throw new Error("Ván chơi cần từ 3 đến 4 người chơi.");
+export const mapModeOf = (s: GameState): MapMode => s.mapMode ?? "standard";
+export const targetPointsOf = (s: GameState): number =>
+  s.targetPoints ?? (mapModeOf(s) === "expansion" ? 12 : WIN_SCORE);
+export const isLandTerrain = (terrain: Terrain): boolean => terrain !== "sea";
+export const isResourceTerrain = (terrain: Terrain): terrain is Resource =>
+  (RESOURCES as Terrain[]).includes(terrain);
+
+export function createGame(
+  configs: PlayerConfig[],
+  seed?: number,
+  mapMode: MapMode = "standard",
+): GameState {
+  const maxPlayers = mapMode === "expansion" ? 6 : 4;
+  if (configs.length < 3 || configs.length > maxPlayers) {
+    throw new Error(
+      mapMode === "expansion"
+        ? "Ván mở rộng cần từ 3 đến 6 người chơi."
+        : "Ván chơi cần từ 3 đến 4 người chơi.",
+    );
   }
   const rng = seed !== undefined ? mulberry32(seed) : Math.random;
-  const board = createBoard(rng);
+  const board = createBoard(rng, mapMode);
   const desert = board.hexes.find((h) => h.terrain === "desert")!;
   const n = configs.length;
   const forward = Array.from({ length: n }, (_, i) => i);
@@ -313,17 +504,23 @@ export function createGame(configs: PlayerConfig[], seed?: number): GameState {
     isAI: c.isAI, difficulty: c.difficulty ?? "medium",
     resources: emptyHand(), devCards: [], knightsPlayed: 0,
   }));
+  const targetPoints = mapMode === "expansion" ? 12 : WIN_SCORE;
   return {
-    board, players, buildings: {}, roads: {},
+    mapMode, targetPoints,
+    board, players, buildings: {}, roads: {}, ships: {},
     currentPlayer: 0, phase: "setup",
     setupOrder, setupStep: 0, setupPhase: "settlement", lastSetupVertex: null,
     dice: null, diceRollId: 0, robberHexId: desert.id, robberReturnPhase: "main",
-    stealCandidates: [], lastSteal: null, pendingDiscards: {},
-    devDeck: createDevDeck(rng), devPlayedThisTurn: false, freeRoads: 0,
+    stealCandidates: [], lastSteal: null, pendingDiscards: {}, pendingGold: {},
+    devDeck: createDevDeck(rng, mapMode), devPlayedThisTurn: false, freeRoads: 0,
     tradeOffer: null, lastTradeResult: null, lastDevCardPlay: null, turnNumber: 1, winnerId: null,
     behaviorStats: Object.fromEntries(players.map((p) => [p.id, emptyBehaviorStats()])),
     longestRoadHolder: null, largestArmyHolder: null,
-    log: [`Ván chơi bắt đầu với ${n} người chơi. ${players[0].name} đặt nhà đầu tiên.`],
+    log: [
+      mapMode === "expansion"
+        ? `Ván mở rộng bắt đầu với ${n} người chơi trên đảo chính 30 ô, hai đảo nhỏ có ô vàng. Người đầu tiên đạt ${targetPoints} điểm sẽ thắng. ${players[0].name} đặt nhà đầu tiên trên đảo chính.`
+        : `Ván chơi bắt đầu với ${n} người chơi. ${players[0].name} đặt nhà đầu tiên.`,
+    ],
   };
 }
 
@@ -378,6 +575,38 @@ export function edgesAtVertex(board: Board, vid: number): Edge[] {
 }
 export const countRoads = (s: GameState, pid: string): number =>
   Object.values(s.roads).filter((x) => x === pid).length;
+export const countShips = (s: GameState, pid: string): number =>
+  Object.values(s.ships ?? {}).filter((x) => x === pid).length;
+
+/** Đỉnh có chạm ít nhất một ô đất (không phải đỉnh chỉ chạm biển). */
+export function vertexTouchesLand(s: GameState, vid: number): boolean {
+  return s.board.vertices[vid]?.hexIds.some(
+    (hid) => isLandTerrain(s.board.hexes[hid].terrain),
+  ) ?? false;
+}
+/** Đỉnh thuộc đảo chính (ván cũ không có region thì mọi ô đất đều là đảo chính). */
+export function vertexTouchesMainIsland(s: GameState, vid: number): boolean {
+  return s.board.vertices[vid]?.hexIds.some((hid) => {
+    const hex = s.board.hexes[hid];
+    return isLandTerrain(hex.terrain) && (hex.region ?? "main") === "main";
+  }) ?? false;
+}
+export function edgeTouchesLand(s: GameState, edgeId: number): boolean {
+  return s.board.edges[edgeId]?.hexIds.some(
+    (hid) => isLandTerrain(s.board.hexes[hid].terrain),
+  ) ?? false;
+}
+export function edgeTouchesSea(s: GameState, edgeId: number): boolean {
+  return s.board.edges[edgeId]?.hexIds.some(
+    (hid) => s.board.hexes[hid].terrain === "sea",
+  ) ?? false;
+}
+function edgeTouchesMainIsland(s: GameState, edgeId: number): boolean {
+  return s.board.edges[edgeId]?.hexIds.some((hid) => {
+    const hex = s.board.hexes[hid];
+    return isLandTerrain(hex.terrain) && (hex.region ?? "main") === "main";
+  }) ?? false;
+}
 export const countBuildings = (s: GameState, pid: string, type: "settlement" | "city"): number =>
   Object.values(s.buildings).filter((b) => b.playerId === pid && b.type === type).length;
 
@@ -389,16 +618,34 @@ export function respectsDistance(s: GameState, vid: number): boolean {
 function roadConnectsTo(s: GameState, pid: string, vid: number): boolean {
   return edgesAtVertex(s.board, vid).some((e) => s.roads[e.id] === pid);
 }
+function shipConnectsTo(s: GameState, pid: string, vid: number): boolean {
+  return edgesAtVertex(s.board, vid).some((e) => s.ships?.[e.id] === pid);
+}
+/** Nhà nối với mạng lưới của mình qua đường hoặc thuyền. */
+function routeConnectsTo(s: GameState, pid: string, vid: number): boolean {
+  return roadConnectsTo(s, pid, vid) || shipConnectsTo(s, pid, vid);
+}
 
 export function validSettlementSpots(s: GameState, pid: string, setup = false): number[] {
   return s.board.vertices
-    .filter((v) => respectsDistance(s, v.id) && (setup || roadConnectsTo(s, pid, v.id)))
+    .filter((v) =>
+      respectsDistance(s, v.id) &&
+      // Giai đoạn đặt nhà ban đầu chỉ đặt trên đảo chính; sau đó nhà phải
+      // chạm đất và nối qua đường hoặc thuyền của mình.
+      (setup ? vertexTouchesMainIsland(s, v.id)
+             : vertexTouchesLand(s, v.id) && routeConnectsTo(s, pid, v.id)))
     .map((v) => v.id);
 }
+
+/**
+ * Đường đặt trên cạnh chạm ít nhất một ô đất (cạnh ven biển đặt được),
+ * không đặt trên cạnh biển thuần. Đường chỉ nối với đường hoặc nhà/thành
+ * phố của mình — không nối trực tiếp với thuyền tại giao điểm trống.
+ */
 export function canBuildRoadAt(s: GameState, pid: string, edgeId: number): boolean {
-  if (s.roads[edgeId]) return false;
+  if (s.roads[edgeId] || s.ships?.[edgeId]) return false;
   const e = s.board.edges[edgeId];
-  if (!e) return false;
+  if (!e || !edgeTouchesLand(s, edgeId)) return false;
   return [e.v1, e.v2].some((vid) => {
     const b = s.buildings[vid];
     if (b?.playerId === pid) return true;
@@ -408,6 +655,29 @@ export function canBuildRoadAt(s: GameState, pid: string, edgeId: number): boole
 }
 export function validRoadSpots(s: GameState, pid: string): number[] {
   return s.board.edges.filter((e) => canBuildRoadAt(s, pid, e.id)).map((e) => e.id);
+}
+
+/**
+ * Thuyền (chỉ bản mở rộng) đặt trên cạnh chạm ít nhất một ô biển
+ * (cạnh ven biển đặt được cả thuyền lẫn đường tùy nút đang chọn).
+ * Thuyền chỉ nối với thuyền hoặc nhà/thành phố của mình — chuyển tiếp
+ * đường <-> thuyền chỉ qua nhà/thành phố của mình tại giao điểm đó.
+ */
+export function canBuildShipAt(s: GameState, pid: string, edgeId: number): boolean {
+  if (mapModeOf(s) !== "expansion") return false;
+  if (s.roads[edgeId] || s.ships?.[edgeId]) return false;
+  const e = s.board.edges[edgeId];
+  if (!e || !edgeTouchesSea(s, edgeId)) return false;
+  return [e.v1, e.v2].some((vid) => {
+    const b = s.buildings[vid];
+    if (b?.playerId === pid) return true;
+    if (b && b.playerId !== pid) return false; // bị nhà đối thủ chặn
+    return shipConnectsTo(s, pid, vid);
+  });
+}
+export function validShipSpots(s: GameState, pid: string): number[] {
+  if (mapModeOf(s) !== "expansion") return [];
+  return s.board.edges.filter((e) => canBuildShipAt(s, pid, e.id)).map((e) => e.id);
 }
 export function validCitySpots(s: GameState, pid: string): number[] {
   return Object.entries(s.buildings)
@@ -428,30 +698,41 @@ export function bankRatio(s: GameState, pid: string, give: Resource): number {
 }
 
 // ---------- Tính điểm ----------
-/** Độ dài tuyến đường liên tục dài nhất của một người chơi. */
+/**
+ * Độ dài tuyến liên tục dài nhất (đường + thuyền) của một người chơi.
+ * Đường và thuyền chỉ chuyển tiếp cho nhau tại giao điểm có nhà/thành phố
+ * của chính người chơi; nhà đối thủ chặn tuyến.
+ */
 export function longestRoadLength(s: GameState, pid: string): number {
-  const ownEdges = s.board.edges.filter((e) => s.roads[e.id] === pid);
+  type RouteKind = "road" | "ship";
+  const ownEdges: { id: number; v1: number; v2: number; kind: RouteKind }[] = [];
+  for (const e of s.board.edges) {
+    if (s.roads[e.id] === pid) ownEdges.push({ ...e, kind: "road" });
+    else if (s.ships?.[e.id] === pid) ownEdges.push({ ...e, kind: "ship" });
+  }
   if (!ownEdges.length) return 0;
-  const adj = new Map<number, { edge: number; to: number }[]>();
+  const adj = new Map<number, { edge: number; to: number; kind: RouteKind }[]>();
   for (const e of ownEdges) {
     if (!adj.has(e.v1)) adj.set(e.v1, []);
     if (!adj.has(e.v2)) adj.set(e.v2, []);
-    adj.get(e.v1)!.push({ edge: e.id, to: e.v2 });
-    adj.get(e.v2)!.push({ edge: e.id, to: e.v1 });
+    adj.get(e.v1)!.push({ edge: e.id, to: e.v2, kind: e.kind });
+    adj.get(e.v2)!.push({ edge: e.id, to: e.v1, kind: e.kind });
   }
   let best = 0;
-  const dfs = (vid: number, used: Set<number>, len: number) => {
+  const dfs = (vid: number, used: Set<number>, len: number, lastKind: RouteKind | null) => {
     best = Math.max(best, len);
     const b = s.buildings[vid];
     if (len > 0 && b && b.playerId !== pid) return; // nhà đối thủ chặn tuyến
     for (const next of adj.get(vid) ?? []) {
       if (used.has(next.edge)) continue;
+      // Đổi loại tuyến (đường <-> thuyền) chỉ được tại nhà/thành phố của mình.
+      if (lastKind !== null && next.kind !== lastKind && b?.playerId !== pid) continue;
       used.add(next.edge);
-      dfs(next.to, used, len + 1);
+      dfs(next.to, used, len + 1, next.kind);
       used.delete(next.edge);
     }
   };
-  for (const vid of adj.keys()) dfs(vid, new Set(), 0);
+  for (const vid of adj.keys()) dfs(vid, new Set(), 0, null);
   return best;
 }
 
@@ -479,6 +760,7 @@ export interface ScoreBreakdown {
   total: number; settlements: number; cities: number; victoryCards: number;
   longestRoadLength: number; hasLongestRoad: boolean;
   knights: number; hasLargestArmy: boolean;
+  roads?: number; ships?: number;
 }
 export function scoreOf(s: GameState, pid: string): ScoreBreakdown {
   const awards = computeAwards(s);
@@ -492,6 +774,7 @@ export function scoreOf(s: GameState, pid: string): ScoreBreakdown {
     settlements, cities, victoryCards,
     longestRoadLength: longestRoadLength(s, pid), hasLongestRoad,
     knights: p.knightsPlayed, hasLargestArmy,
+    roads: countRoads(s, pid), ships: countShips(s, pid),
     total: settlements + cities * 2 + victoryCards +
       (hasLongestRoad ? 2 : 0) + (hasLargestArmy ? 2 : 0),
   };
@@ -515,7 +798,7 @@ function refreshAwards(s: GameState) {
 function checkWin(s: GameState) {
   if (s.phase === "setup" || s.phase === "gameover") return;
   const p = current(s);
-  if (scoreOf(s, p.id).total >= WIN_SCORE) {
+  if (scoreOf(s, p.id).total >= targetPointsOf(s)) {
     s.winnerId = p.id;
     s.phase = "gameover";
     addLog(s, `🏆 ${p.name} đạt ${scoreOf(s, p.id).total} điểm và giành chiến thắng!`);
@@ -540,7 +823,7 @@ export function placeSetupSettlement(state: GameState, vid: number): GameState {
     const gained: Partial<ResourceHand> = {};
     for (const hid of s.board.vertices[vid].hexIds) {
       const hex = s.board.hexes[hid];
-      if (hex.terrain !== "desert") {
+      if (isResourceTerrain(hex.terrain)) {
         p.resources[hex.terrain] += 1;
         gained[hex.terrain] = (gained[hex.terrain] ?? 0) + 1;
       }
@@ -555,8 +838,10 @@ export function placeSetupSettlement(state: GameState, vid: number): GameState {
 
 export function validSetupRoadSpots(s: GameState): number[] {
   if (s.lastSetupVertex === null) return [];
+  // Đường ban đầu đặt cạnh nhà trên đảo chính (không đặt thuyền lúc khởi đầu).
   return edgesAtVertex(s.board, s.lastSetupVertex)
-    .filter((e) => !s.roads[e.id]).map((e) => e.id);
+    .filter((e) => !s.roads[e.id] && !s.ships?.[e.id] && edgeTouchesMainIsland(s, e.id))
+    .map((e) => e.id);
 }
 
 export function placeSetupRoad(state: GameState, edgeId: number): GameState {
@@ -583,11 +868,14 @@ export function placeSetupRoad(state: GameState, edgeId: number): GameState {
 }
 
 // ---------- Xúc xắc, sản xuất, kẻ cướp ----------
-/** Ngân hàng có 19 thẻ mỗi loại tài nguyên (luật chuẩn). */
+/** Ngân hàng có 19 thẻ mỗi loại ở bản tiêu chuẩn, 24 thẻ ở bản mở rộng. */
 export const BANK_SUPPLY = 19;
+export const EXPANSION_BANK_SUPPLY = 24;
+export const bankSupplyOf = (s: GameState): number =>
+  mapModeOf(s) === "expansion" ? EXPANSION_BANK_SUPPLY : BANK_SUPPLY;
 export function bankStock(s: GameState, resource: Resource): number {
   const held = s.players.reduce((sum, p) => sum + p.resources[resource], 0);
-  return Math.max(0, BANK_SUPPLY - held);
+  return Math.max(0, bankSupplyOf(s) - held);
 }
 
 export function produceResources(s: GameState, sum: number): void {
@@ -595,8 +883,22 @@ export function produceResources(s: GameState, sum: number): void {
   // nếu ngân hàng không đủ trả cho mọi người được hưởng thì không ai nhận loại đó,
   // trừ khi chỉ một người được hưởng thì người đó nhận phần còn lại.
   const entitled = new Map<Resource, Map<string, number>>();
+  if (!s.pendingGold) s.pendingGold = {};
   for (const hex of s.board.hexes) {
-    if (hex.number !== sum || hex.id === s.robberHexId || hex.terrain === "desert") continue;
+    if (hex.number !== sum || hex.id === s.robberHexId) continue;
+    if (hex.terrain === "desert" || hex.terrain === "sea") continue;
+    if (hex.terrain === "gold") {
+      // Ô vàng: nhà nhận 1 lượt chọn tài nguyên, thành phố nhận 2 lượt.
+      for (const v of s.board.vertices) {
+        if (!v.hexIds.includes(hex.id)) continue;
+        const b = s.buildings[v.id];
+        if (!b) continue;
+        const amount = b.type === "city" ? 2 : 1;
+        s.pendingGold[b.playerId] = (s.pendingGold[b.playerId] ?? 0) + amount;
+        addLog(s, `✨ ${playerById(s, b.playerId).name} kề ô vàng số ${sum}: được chọn ${amount} tài nguyên bất kỳ.`);
+      }
+      continue;
+    }
     const resource = hex.terrain;
     if (!entitled.has(resource)) entitled.set(resource, new Map());
     const byPlayer = entitled.get(resource)!;
@@ -654,7 +956,51 @@ export function rollDice(state: GameState, dice?: [number, number]): GameState {
     }
   } else {
     produceResources(s, sum);
+    if (Object.keys(s.pendingGold ?? {}).length) {
+      if (RESOURCES.some((r) => bankStock(s, r) > 0)) {
+        s.phase = "gold";
+        const names = Object.entries(s.pendingGold!)
+          .map(([id, n]) => `${playerById(s, id).name} chọn ${n} tài nguyên`).join(", ");
+        addLog(s, `✨ Ô vàng sản xuất! ${names}.`);
+      } else {
+        s.pendingGold = {};
+        s.phase = "main";
+        addLog(s, "✨ Ô vàng sản xuất nhưng ngân hàng đã hết mọi tài nguyên.");
+      }
+    } else {
+      s.phase = "main";
+    }
+  }
+  return s;
+}
+
+/**
+ * Chọn 1 tài nguyên từ ô vàng. Khi mọi người đã chọn xong (hoặc ngân hàng
+ * hết sạch tài nguyên) ván chuyển sang giai đoạn hành động chính.
+ */
+export function chooseGoldResource(
+  state: GameState, pid: string, resource: Resource,
+): GameState {
+  const s = clone(state);
+  if (s.phase !== "gold") throw new Error("Hiện không có lượt chọn tài nguyên từ ô vàng.");
+  const remaining = s.pendingGold?.[pid] ?? 0;
+  if (remaining <= 0) throw new Error("Bạn không có lượt chọn tài nguyên từ ô vàng.");
+  if (bankStock(s, resource) <= 0) {
+    throw new Error(`Ngân hàng đã hết ${RESOURCE_LABEL[resource]}, hãy chọn loại khác.`);
+  }
+  const p = playerById(s, pid);
+  p.resources[resource] += 1;
+  bumpBehavior(s, pid, "harvested");
+  if (!s.pendingGold) s.pendingGold = {};
+  if (remaining <= 1) delete s.pendingGold[pid];
+  else s.pendingGold[pid] = remaining - 1;
+  addLog(s, `✨ ${p.name} chọn nhận 1 ${RESOURCE_LABEL[resource]} từ ô vàng.`);
+  if (!Object.keys(s.pendingGold).length) {
     s.phase = "main";
+  } else if (!RESOURCES.some((r) => bankStock(s, r) > 0)) {
+    s.pendingGold = {};
+    s.phase = "main";
+    addLog(s, "Ngân hàng đã hết mọi tài nguyên nên các lượt chọn ô vàng còn lại bị hủy.");
   }
   return s;
 }
@@ -699,6 +1045,9 @@ export function moveRobber(state: GameState, hexId: number): GameState {
   if (s.phase !== "robber") throw new Error("Chưa đến lượt di chuyển kẻ cướp.");
   if (hexId === s.robberHexId) throw new Error("Phải di chuyển kẻ cướp sang ô khác.");
   if (!s.board.hexes[hexId]) throw new Error("Ô không hợp lệ.");
+  if (s.board.hexes[hexId].terrain === "sea") {
+    throw new Error("Kẻ cướp chỉ di chuyển trên ô đất hoặc ô vàng, không xuống biển.");
+  }
   s.robberHexId = hexId;
   const p = current(s);
   const hex = s.board.hexes[hexId];
@@ -752,7 +1101,11 @@ export function buildRoad(state: GameState, edgeId: number): GameState {
   }
   const p = current(s);
   if (countRoads(s, p.id) >= LIMITS.road) throw new Error("Đã dùng hết 15 đoạn đường.");
-  if (!canBuildRoadAt(s, p.id, edgeId)) throw new Error("Không thể xây đường tại vị trí này.");
+  if (!canBuildRoadAt(s, p.id, edgeId)) {
+    throw new Error(mapModeOf(s) === "expansion"
+      ? "Không thể xây đường tại vị trí này: đường phải chạm ô đất và nối với đường hoặc nhà/thành phố của bạn (không nối trực tiếp với thuyền tại giao điểm trống)."
+      : "Không thể xây đường tại vị trí này.");
+  }
   if (s.freeRoads > 0) {
     s.freeRoads -= 1;
   } else {
@@ -766,6 +1119,28 @@ export function buildRoad(state: GameState, edgeId: number): GameState {
   checkWin(s);
   return s;
 }
+/** Xây thuyền trên biển (chỉ bản mở rộng): 1 Gỗ + 1 Cừu, tối đa 15 thuyền. */
+export function buildShip(state: GameState, edgeId: number): GameState {
+  const s = clone(state);
+  requireMain(s);
+  if (mapModeOf(s) !== "expansion") {
+    throw new Error("Thuyền chỉ có ở bản đồ mở rộng.");
+  }
+  const p = current(s);
+  if (countShips(s, p.id) >= LIMITS.ship) throw new Error("Đã dùng hết 15 thuyền.");
+  if (!canBuildShipAt(s, p.id, edgeId)) {
+    throw new Error("Không thể đóng thuyền tại vị trí này: thuyền phải chạm ô biển và nối với thuyền hoặc nhà/thành phố của bạn (không nối trực tiếp với đường tại giao điểm trống).");
+  }
+  if (!canAfford(p, COSTS.ship)) throw new Error("Không đủ tài nguyên đóng thuyền (1 Gỗ + 1 Cừu).");
+  pay(p, COSTS.ship);
+  if (!s.ships) s.ships = {};
+  s.ships[edgeId] = p.id;
+  bumpBehavior(s, p.id, "shipsBuilt");
+  addLog(s, `⛵ ${p.name} đóng một chiếc thuyền ra biển.`);
+  refreshAwards(s);
+  checkWin(s);
+  return s;
+}
 export function buildSettlement(state: GameState, vid: number): GameState {
   const s = clone(state);
   requireMain(s);
@@ -774,7 +1149,9 @@ export function buildSettlement(state: GameState, vid: number): GameState {
     throw new Error("Đã dùng hết 5 ngôi nhà (hãy nâng cấp thành phố).");
   }
   if (!validSettlementSpots(s, p.id).includes(vid)) {
-    throw new Error("Vị trí không hợp lệ: cần nối với đường của bạn và cách nhà khác ít nhất 2 cạnh.");
+    throw new Error(mapModeOf(s) === "expansion"
+      ? "Vị trí không hợp lệ: nhà phải chạm ô đất, nối với đường hoặc thuyền của bạn và cách nhà khác ít nhất 2 cạnh."
+      : "Vị trí không hợp lệ: cần nối với đường của bạn và cách nhà khác ít nhất 2 cạnh.");
   }
   if (!canAfford(p, COSTS.settlement)) {
     throw new Error("Không đủ tài nguyên xây nhà (1 Gỗ + 1 Gạch + 1 Cừu + 1 Lúa mì).");

@@ -4,10 +4,12 @@
 // giữa nhiều instance. Đây là giải pháp tạm thời cho bản triển khai
 // đầu tiên; README.md hướng dẫn nâng cấp lên Supabase.
 // ============================================================
-import { createGame, GameState, PlayerConfig, Difficulty } from "./game";
+import { createGame, GameState, PlayerConfig, Difficulty, MapMode } from "./game";
 
 export interface Room {
   code: string;
+  /** Chế độ bản đồ của phòng; phòng cũ thiếu trường này nghĩa là bản đồ tiêu chuẩn. */
+  mapMode?: MapMode;
   hostId: string;
   players: PlayerConfig[];
   status: "waiting" | "playing";
@@ -24,8 +26,8 @@ const globalStore = globalThis as unknown as { __catanRooms?: Map<string, Room> 
 const rooms: Map<string, Room> = globalStore.__catanRooms ?? new Map();
 globalStore.__catanRooms = rooms;
 
-export const PLAYER_COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706"];
-const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi"];
+export const PLAYER_COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#9333ea", "#0d9488"];
+const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi", "Máy Dũng", "Máy Hà"];
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 function newCode(): string {
@@ -39,16 +41,22 @@ function newCode(): string {
 export const newPlayerId = (): string =>
   `p-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 
+/** Sức chứa phòng: bản mở rộng 6 người, bản tiêu chuẩn 4 người. */
+export const roomCapacity = (room: Room): number =>
+  room.mapMode === "expansion" ? 6 : 4;
+
 function freeColor(room: Room, preferred?: string): string {
   const used = new Set(room.players.map((p) => p.color));
   if (preferred && !used.has(preferred)) return preferred;
   return PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[0];
 }
 
-export function createRoom(name: string, avatar: string, color: string): { room: Room; playerId: string } {
+export function createRoom(
+  name: string, avatar: string, color: string, mapMode: MapMode = "standard",
+): { room: Room; playerId: string } {
   const playerId = newPlayerId();
   const room: Room = {
-    code: newCode(), hostId: playerId,
+    code: newCode(), hostId: playerId, mapMode,
     players: [{ id: playerId, name, avatar, color, isAI: false }],
     status: "waiting", game: null, version: 1, updatedAt: Date.now(),
   };
@@ -66,7 +74,9 @@ export function joinRoom(
   const room = getRoom(code);
   if (!room) throw new Error("Không tìm thấy phòng với mã này.");
   if (room.status !== "waiting") throw new Error("Phòng đã bắt đầu chơi.");
-  if (room.players.length >= 4) throw new Error("Phòng đã đủ 4 người chơi.");
+  if (room.players.length >= roomCapacity(room)) {
+    throw new Error(`Phòng đã đủ ${roomCapacity(room)} người chơi.`);
+  }
   const playerId = newPlayerId();
   room.players.push({ id: playerId, name, avatar, color: freeColor(room, color), isAI: false });
   touch(room);
@@ -77,7 +87,9 @@ export function addAI(code: string, hostId: string, difficulty: Difficulty): Roo
   const room = mustRoom(code);
   if (room.hostId !== hostId) throw new Error("Chỉ chủ phòng mới thêm được máy.");
   if (room.status !== "waiting") throw new Error("Phòng đã bắt đầu chơi.");
-  if (room.players.length >= 4) throw new Error("Phòng đã đủ 4 người chơi.");
+  if (room.players.length >= roomCapacity(room)) {
+    throw new Error(`Phòng đã đủ ${roomCapacity(room)} người chơi.`);
+  }
   const aiCount = room.players.filter((p) => p.isAI).length;
   // Máy dùng avatar meme (chỉ lưu id chuỗi, không import ảnh base64 phía máy chủ),
   // ưu tiên meme chưa ai trong phòng dùng.
@@ -105,7 +117,7 @@ export function startRoom(code: string, hostId: string): Room {
   const room = mustRoom(code);
   if (room.hostId !== hostId) throw new Error("Chỉ chủ phòng mới bắt đầu được ván chơi.");
   if (room.players.length < 3) throw new Error("Cần ít nhất 3 người chơi (có thể thêm máy).");
-  room.game = createGame(room.players);
+  room.game = createGame(room.players, undefined, room.mapMode ?? "standard");
   room.status = "playing";
   touch(room);
   return room;
@@ -141,6 +153,7 @@ export function createRoomFromSave(game: GameState, hostId: string): { room: Roo
   const pausedGame: GameState = { ...game, paused: true, pausedByName: host.name };
   const room: Room = {
     code: newCode(), hostId,
+    mapMode: game.mapMode ?? (game.players.length > 4 ? "expansion" : "standard"),
     players: game.players.map((p) => ({
       id: p.id, name: p.name, avatar: p.avatar, color: p.color,
       isAI: p.isAI, difficulty: p.difficulty,

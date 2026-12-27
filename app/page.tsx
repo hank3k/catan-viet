@@ -10,21 +10,23 @@ import TradeResultOverlay from "@/components/TradeResultOverlay";
 import DevCardPlayOverlay from "@/components/DevCardPlayOverlay";
 import { MEME_AVATARS } from "@/lib/avatarImages";
 import {
-  GameState, PlayerConfig, Resource, DevCardType, Difficulty, ResourceHand,
+  GameState, PlayerConfig, Resource, DevCardType, Difficulty, ResourceHand, MapMode,
   RESOURCES, RESOURCE_LABEL, DEV_LABEL, DEV_DESCRIPTION, COSTS, LIMITS,
   createGame, current, playerById, totalCards, canAfford, emptyHand, handTotal,
-  describeHand, bankRatio, scoreOf, playableDevCards, countRoads, countBuildings,
-  validSettlementSpots, validRoadSpots, validCitySpots, validSetupRoadSpots,
+  describeHand, bankRatio, bankStock, scoreOf, playableDevCards,
+  countRoads, countShips, countBuildings, mapModeOf, targetPointsOf,
+  validSettlementSpots, validRoadSpots, validShipSpots, validCitySpots, validSetupRoadSpots,
   placeSetupSettlement, placeSetupRoad, rollDice, discardCards, moveRobber, stealFrom,
-  buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard, bankTrade,
+  buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard, bankTrade,
   createTradeOffer, respondTrade, cancelTrade, endTurn, setPaused, behaviorStatsOf,
+  chooseGoldResource,
 } from "@/lib/game";
 import { chooseWinnerHonor, winnerScoreStory } from "@/lib/honors";
 import {
   emptyPlayerStats, parsePlayerStats, recordFinishedGame, summarizeFinishedGame,
   type PlayerStats,
 } from "@/lib/playerStats";
-import { aiStep, aiAcceptsTrade, aiPendingDiscard } from "@/lib/ai";
+import { aiStep, aiAcceptsTrade, aiPendingDiscard, aiPendingGold } from "@/lib/ai";
 import type { Room } from "@/lib/rooms";
 
 const COLORS = [
@@ -32,8 +34,10 @@ const COLORS = [
   { value: "#2563eb", label: "Xanh dương" },
   { value: "#16a34a", label: "Xanh lá" },
   { value: "#d97706", label: "Cam" },
+  { value: "#9333ea", label: "Tím" },
+  { value: "#0d9488", label: "Ngọc" },
 ];
-const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi"];
+const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi", "Máy Dũng", "Máy Hà"];
 const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 const RESOURCE_BG: Record<Resource, string> = {
   wood: "bg-green-800/80 ring-green-400/50",
@@ -55,7 +59,7 @@ const AI_SPEEDS: { id: AiSpeed; label: string; icon: string; delay: number }[] =
 ];
 
 type Screen = "home" | "ai-setup" | "lobby" | "game" | "claim-seat";
-type Selection = "road" | "settlement" | "city" | null;
+type Selection = "road" | "ship" | "settlement" | "city" | null;
 type Modal = "rules" | "bank" | "trade" | "devYear" | "devMonopoly" | "save" | null;
 
 function ModalBox({ title, onClose, children, wide = false }: {
@@ -90,12 +94,64 @@ function CostIcons({ cost, extra }: { cost: Partial<ResourceHand>; extra?: strin
   );
 }
 
+const MAP_MODE_OPTIONS: {
+  id: MapMode; title: string; summary: string; description: string;
+}[] = [
+  {
+    id: "standard",
+    title: "🗺️ Bản đồ tiêu chuẩn",
+    summary: "19 ô lục giác · 3–4 người · thắng 10 điểm",
+    description: "Đảo quen thuộc, ván gọn và nhanh.",
+  },
+  {
+    id: "expansion",
+    title: "⛵ Bản đồ mở rộng",
+    summary: "Đảo chính 30 ô + biển + 2 đảo nhỏ có ô vàng ✨ · 3–6 người · thắng 12 điểm",
+    description: "Đóng thuyền vượt biển, giành ô vàng trên đảo nhỏ.",
+  },
+];
+
+function MapModePicker({ value, onChange }: {
+  value: MapMode; onChange: (mode: MapMode) => void;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Chọn bản đồ">
+      {MAP_MODE_OPTIONS.map((option) => {
+        const selected = value === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => onChange(option.id)}
+            aria-pressed={selected}
+            className={`rounded-2xl px-4 py-3.5 text-left ring-2 transition ${selected
+              ? "bg-amber-400/25 ring-amber-400"
+              : "bg-white/10 ring-white/20 hover:bg-white/20"}`}
+          >
+            <span className="flex items-center justify-between gap-2 text-lg font-extrabold">
+              {option.title}
+              {selected && <span className="text-amber-300" aria-hidden="true">✓</span>}
+            </span>
+            <span className="mt-1 block text-sm font-bold leading-snug text-amber-100">
+              {option.summary}
+            </span>
+            <span className="mt-0.5 block text-sm font-medium text-slate-300">
+              {option.description}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function RulesContent() {
   return (
     <div className="space-y-4 text-[15px] leading-relaxed text-slate-100">
       <section>
         <h3 className="font-extrabold text-amber-300">🎯 Mục tiêu</h3>
-        <p>Là người đầu tiên đạt <b>10 điểm chiến thắng</b> trong lượt của mình: nhà 1 điểm,
+        <p>Là người đầu tiên đạt <b>10 điểm chiến thắng</b> ở bản đồ tiêu chuẩn
+          (hoặc <b>12 điểm</b> ở bản đồ mở rộng ⛵) trong lượt của mình: nhà 1 điểm,
           thành phố 2 điểm, Đường dài nhất và Đội quân lớn nhất mỗi danh hiệu 2 điểm,
           thẻ Điểm chiến thắng 1 điểm.</p>
       </section>
@@ -118,6 +174,7 @@ function RulesContent() {
         <h3 className="font-extrabold text-amber-300">🔨 Chi phí xây dựng</h3>
         <ul className="list-inside list-disc">
           <li>Đường: 1 Gỗ + 1 Gạch (tối đa 15)</li>
+          <li>Thuyền ⛵ (chỉ bản mở rộng): 1 Gỗ + 1 Cừu (tối đa 15)</li>
           <li>Nhà: 1 Gỗ + 1 Gạch + 1 Cừu + 1 Lúa mì (tối đa 5)</li>
           <li>Thành phố: 2 Lúa mì + 3 Quặng (tối đa 4, nâng cấp từ nhà)</li>
           <li>Thẻ phát triển: 1 Cừu + 1 Lúa mì + 1 Quặng</li>
@@ -128,7 +185,8 @@ function RulesContent() {
         <p>Đổi với ngân hàng theo tỷ lệ 4:1, hoặc 3:1 / 2:1 nếu nhà/thành phố của bạn đặt tại
           một trong hai giao điểm của cảng tương ứng (nét đứt nối tới huy hiệu cảng).
           Bạn cũng có thể đề xuất trao đổi trực tiếp với người chơi khác trong lượt của mình;
-          không đổi một loại tài nguyên lấy chính loại đó. Ngân hàng có 19 thẻ mỗi loại:
+          không đổi một loại tài nguyên lấy chính loại đó. Ngân hàng có 19 thẻ mỗi loại
+          ở bản tiêu chuẩn (24 thẻ ở bản mở rộng):
           nếu không đủ trả thu hoạch cho mọi người được hưởng thì lượt đó không ai nhận loại ấy
           (chỉ một người được hưởng thì người đó nhận phần còn lại).</p>
       </section>
@@ -155,6 +213,33 @@ function RulesContent() {
           nếu người giữ bị vượt qua mà hai người khác hòa nhau thì danh hiệu tạm bỏ trống.
           Điều này cũng áp dụng cho Đội quân lớn nhất (từ 3 hiệp sĩ đã chơi).</p>
       </section>
+      <section>
+        <h3 className="font-extrabold text-amber-300">⛵ Bản đồ mở rộng &amp; thuyền</h3>
+        <ul className="list-inside list-disc">
+          <li><b>Bản đồ:</b> đảo chính 30 ô đất, biển bao quanh và 2 đảo nhỏ (mỗi đảo 3 ô,
+            trong đó có 1 ô vàng ✨). Chơi 3–6 người, thắng khi đạt <b>12 điểm</b>.
+            Nhà ban đầu chỉ đặt trên đảo chính.</li>
+          <li><b>Ô vàng ✨:</b> khi xúc xắc ra số của ô vàng, nhà kề ô được chọn
+            1 tài nguyên bất kỳ từ ngân hàng, thành phố kề ô được chọn 2 tài nguyên.
+            Loại tài nguyên ngân hàng đã hết hàng thì không chọn được.</li>
+          <li><b>Thuyền ⛵:</b> đóng bằng 1 Gỗ + 1 Cừu, tối đa 15 thuyền, đặt trên cạnh
+            ven biển (cạnh chạm ít nhất một ô biển). Cạnh ven biển đặt được cả đường
+            lẫn thuyền, nhưng mỗi cạnh chỉ chứa một quân.</li>
+          <li><b>Chuyển tiếp đường ↔ thuyền:</b> đường và thuyền không nối trực tiếp
+            tại giao điểm trống; muốn chuyển từ đường sang thuyền (hoặc ngược lại)
+            phải đi qua nhà/thành phố của chính bạn tại giao điểm nối. Nhà mới phải
+            nối với đường hoặc tuyến thuyền của bạn.</li>
+          <li><b>Đường dài nhất</b> tính cả đường lẫn thuyền trong một tuyến liên tục
+            (chuyển loại tại nhà/thành phố của bạn như trên).</li>
+          <li>Thẻ <b>Xây dựng đường</b> chỉ xây đường, không đóng được thuyền.</li>
+          <li>Kẻ cướp không xuống biển, chỉ di chuyển tới ô đất hoặc ô vàng.</li>
+          <li>Ngân hàng có <b>24 thẻ</b> mỗi loại tài nguyên và bộ thẻ phát triển
+            gồm <b>35 lá</b> (20 Hiệp sĩ, 6 Điểm chiến thắng, mỗi loại thẻ tiến bộ 3 lá).</li>
+        </ul>
+        <p className="mt-1">Giới hạn hiện tại: chưa có cướp biển trên biển, thuyền đã đóng
+          thì không di chuyển được, và chưa có giai đoạn xây dựng phụ cho ván 5–6 người —
+          mọi người chỉ xây dựng trong lượt của mình.</p>
+      </section>
     </div>
   );
 }
@@ -165,6 +250,8 @@ export default function Home() {
   const [avatar, setAvatar] = useState(MEME_AVATARS[0].id);
   const [color, setColor] = useState(COLORS[0].value);
   const [joinCode, setJoinCode] = useState("");
+  const [homeMapMode, setHomeMapMode] = useState<MapMode>("standard");
+  const [aiMapMode, setAiMapMode] = useState<MapMode>("standard");
   const [aiCount, setAiCount] = useState(4);
   const [aiDifficulty, setAiDifficulty] = useState<Difficulty>("medium");
   const [lobbyDifficulty, setLobbyDifficulty] = useState<Difficulty>("medium");
@@ -184,6 +271,7 @@ export default function Home() {
   const [tick, setTick] = useState(0);
   const [playerStats, setPlayerStats] = useState<PlayerStats>(emptyPlayerStats);
   const [aiSpeed, setAiSpeed] = useState<AiSpeed>("normal");
+  const [boardZoom, setBoardZoom] = useState<100 | 140 | 180>(100);
 
   const [discardSel, setDiscardSel] = useState<ResourceHand>(emptyHand());
   const [bankGive, setBankGive] = useState<Resource>("wood");
@@ -358,9 +446,11 @@ export default function Home() {
     const offerToAI = game.tradeOffer &&
       playerById(game, game.tradeOffer.toId).isAI;
     const aiDiscard = game.phase === "discard" ? aiPendingDiscard(game) : null;
+    const aiGold = game.phase === "gold" ? aiPendingGold(game) : null;
     const currentIsAI = current(game).isAI;
-    if (!offerToAI && !aiDiscard && !currentIsAI) return;
+    if (!offerToAI && !aiDiscard && !aiGold && !currentIsAI) return;
     if (game.phase === "discard" && !aiDiscard) return;
+    if (game.phase === "gold" && !aiGold) return;
     const timer = window.setTimeout(() => {
       if (pushingRef.current) { setTick((t) => t + 1); return; }
       try {
@@ -407,7 +497,7 @@ export default function Home() {
   async function createRoomFlow() {
     setBusy(true);
     try {
-      const data = await api("/api/rooms", { name: displayName, avatar, color });
+      const data = await api("/api/rooms", { name: displayName, avatar, color, mapMode: homeMapMode });
       enterRoom(data.room, data.playerId);
     } catch (e) { showError(e); } finally { setBusy(false); }
   }
@@ -467,7 +557,7 @@ export default function Home() {
     setMyId("human");
     setRoom(null);
     setRoomCode("");
-    const g = createGame(configs);
+    const g = createGame(configs, undefined, aiMapMode);
     setGame(g);
     setSelection(null);
     setWinnerDismissed(false);
@@ -503,7 +593,7 @@ export default function Home() {
       id: p.id, name: p.name, avatar: p.avatar, color: p.color,
       isAI: p.isAI, difficulty: p.difficulty,
     }));
-    const g = createGame(configs);
+    const g = createGame(configs, undefined, mapModeOf(game));
     setGame(g);
     try {
       localStorage.setItem("catan-ai-game", JSON.stringify({ game: g, myId }));
@@ -649,6 +739,7 @@ export default function Home() {
       return new Set(validSetupRoadSpots(game));
     }
     if (effectiveSelection === "road") return new Set(validRoadSpots(game, myId));
+    if (effectiveSelection === "ship") return new Set(validShipSpots(game, myId));
     return undefined;
   }, [game, me, isMyTurn, effectiveSelection, myId]);
 
@@ -664,6 +755,9 @@ export default function Home() {
     else if (effectiveSelection === "road") {
       const next = act((s) => buildRoad(s, edgeId));
       setSelection(next && next.freeRoads > 0 ? "road" : null);
+    } else if (effectiveSelection === "ship") {
+      act((s) => buildShip(s, edgeId));
+      setSelection(null);
     }
   }
   function onHexClick(hexId: number) {
@@ -687,6 +781,14 @@ export default function Home() {
       }
       case "robber": return `${who} phải di chuyển kẻ cướp sang ô khác.`;
       case "steal": return `${who} chọn đối thủ để lấy 1 thẻ tài nguyên.`;
+      case "gold": {
+        const names = Object.entries(game.pendingGold ?? {})
+          .filter(([, n]) => n > 0)
+          .map(([id]) => (id === myId ? "Bạn" : playerById(game, id).name))
+          .join(", ");
+        const mine = (game.pendingGold?.[myId] ?? 0) > 0;
+        return `✨ Ô vàng sản xuất! ${names} đang chọn tài nguyên từ ngân hàng.${mine ? " Hãy chọn trong hộp thoại." : ""}`;
+      }
       case "main": return `Lượt của ${who}${game.dice ? ` (xúc xắc ${game.dice[0] + game.dice[1]})` : ""}. ${isMyTurn ? "Giao dịch, xây dựng hoặc kết thúc lượt." : "Đang chờ hành động…"}`;
       case "gameover": return game.winnerId === myId ? "Bạn đã chiến thắng! 🎉" : `${playerById(game, game.winnerId!).name} đã chiến thắng.`;
       default: return "";
@@ -698,8 +800,8 @@ export default function Home() {
       { id: "a", name: "A", avatar: "meme-1", color: COLORS[0].value, isAI: true },
       { id: "b", name: "B", avatar: "meme-2", color: COLORS[1].value, isAI: true },
       { id: "c", name: "C", avatar: "meme-3", color: COLORS[2].value, isAI: true },
-    ], 7),
-    [],
+    ], 7, homeMapMode),
+    [homeMapMode],
   );
 
   const toasts = (
@@ -778,8 +880,10 @@ export default function Home() {
             </p>
             <p className="mt-4 max-w-xl text-lg leading-relaxed text-slate-300">
               Thu thập gỗ, gạch, cừu, lúa mì và quặng; xây đường, dựng nhà, nâng cấp thành phố
-              và giao dịch khôn ngoan để trở thành người đầu tiên đạt 10 điểm chiến thắng.
-              Chơi cùng bạn bè qua mạng hoặc đấu với máy ngay trên trình duyệt.
+              và giao dịch khôn ngoan để trở thành người đầu tiên đạt 10 điểm chiến thắng
+              ở bản đồ tiêu chuẩn — hoặc đóng thuyền vượt biển, giành ô vàng và chạm mốc
+              12 điểm ở bản đồ mở rộng cho 3–6 người. Chơi cùng bạn bè qua mạng hoặc đấu
+              với máy ngay trên trình duyệt.
             </p>
             <div className="mt-6">{profilePicker}</div>
           </div>
@@ -788,7 +892,16 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="card mt-8 p-5" aria-label="Chọn bản đồ cho phòng chơi">
+          <h2 className="mb-1 text-xl font-extrabold">🗺️ Chọn bản đồ</h2>
+          <p className="mb-3 font-semibold text-slate-300">
+            Chủ phòng chọn bản đồ khi tạo phòng chơi với bạn bè; bàn cờ xem trước ở trên
+            đổi theo lựa chọn này. Chơi với máy sẽ chọn bản đồ riêng ở màn hình thiết lập.
+          </p>
+          <MapModePicker value={homeMapMode} onChange={setHomeMapMode} />
+        </section>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <button className="btn-primary !py-4 text-lg" disabled={busy} onClick={createRoomFlow}>
             🏠 Tạo phòng chơi
           </button>
@@ -804,7 +917,7 @@ export default function Home() {
             </button>
           ) : (
             <div className="card flex items-center justify-center px-4 py-4 text-center font-bold text-slate-300">
-              👥 3–4 người chơi · ⏱️ 30–60 phút
+              👥 {homeMapMode === "expansion" ? "3–6" : "3–4"} người chơi · 🏆 thắng {homeMapMode === "expansion" ? 12 : 10} điểm · ⏱️ 30–60 phút
             </div>
           )}
         </div>
@@ -933,12 +1046,22 @@ export default function Home() {
           {profilePicker}
           <div className="card space-y-5 p-5">
             <div>
+              <span className="label">Bản đồ</span>
+              <MapModePicker
+                value={aiMapMode}
+                onChange={(mode) => {
+                  setAiMapMode(mode);
+                  if (mode === "standard" && aiCount > 4) setAiCount(4);
+                }}
+              />
+            </div>
+            <div>
               <span className="label">Số người chơi</span>
-              <div className="flex gap-2">
-                {[3, 4].map((n) => (
+              <div className="flex flex-wrap gap-2">
+                {(aiMapMode === "expansion" ? [3, 4, 5, 6] : [3, 4]).map((n) => (
                   <button
                     key={n} onClick={() => setAiCount(n)}
-                    className={`btn flex-1 ${aiCount === n ? "btn-primary" : "btn-secondary"}`}
+                    className={`btn min-w-[7.5rem] flex-1 ${aiCount === n ? "btn-primary" : "btn-secondary"}`}
                   >{n} người ({n - 1} máy)</button>
                 ))}
               </div>
@@ -1010,6 +1133,8 @@ export default function Home() {
 
   // ---------- Sảnh chờ phòng trực tuyến ----------
   if (screen === "lobby") {
+    const lobbyExpansion = room?.mapMode === "expansion";
+    const lobbyCapacity = lobbyExpansion ? 6 : 4;
     return (
       <main className="mx-auto w-full max-w-2xl px-4 py-10">
         {toasts}
@@ -1018,12 +1143,17 @@ export default function Home() {
         <div className="card mt-6 p-6 text-center">
           <p className="font-bold text-slate-300">Mã phòng — chia sẻ cho bạn bè</p>
           <p className="my-2 text-6xl font-black tracking-[0.25em] text-amber-400">{roomCode}</p>
+          <p className="mb-3 font-extrabold text-amber-200">
+            {lobbyExpansion
+              ? "⛵ Bản đồ mở rộng · 3–6 người · thắng 12 điểm"
+              : "🗺️ Bản đồ tiêu chuẩn · 3–4 người · thắng 10 điểm"}
+          </p>
           <button className="btn-secondary" onClick={copyInvite}>🔗 Sao chép link mời</button>
         </div>
 
         <div className="card mt-4 p-5">
           <h2 className="mb-3 text-lg font-extrabold">
-            Người chơi đang chờ ({room?.players.length ?? 0}/4)
+            Người chơi đang chờ ({room?.players.length ?? 0}/{lobbyCapacity})
           </h2>
           <ul className="space-y-2">
             {room?.players.map((p) => (
@@ -1069,7 +1199,7 @@ export default function Home() {
               </div>
               <button
                 className="btn-secondary !py-3"
-                disabled={busy || (room?.players.length ?? 0) >= 4}
+                disabled={busy || (room?.players.length ?? 0) >= lobbyCapacity}
                 onClick={() => lobbyAction({ action: "addAI", difficulty: lobbyDifficulty })}
               >🤖 Thêm máy</button>
             </div>
@@ -1099,10 +1229,14 @@ export default function Home() {
     );
   }
 
+  const expansion = mapModeOf(game) === "expansion";
+  const targetPoints = targetPointsOf(game);
   const inMain = isMyTurn && game.phase === "main";
   const canRoad = (inMain || (isMyTurn && game.phase === "roll" && game.freeRoads > 0)) &&
     countRoads(game, myId) < LIMITS.road &&
     (game.freeRoads > 0 || canAfford(me, COSTS.road)) && validRoadSpots(game, myId).length > 0;
+  const canShip = expansion && inMain && countShips(game, myId) < LIMITS.ship &&
+    canAfford(me, COSTS.ship) && validShipSpots(game, myId).length > 0;
   const canSettlement = inMain && countBuildings(game, myId, "settlement") < LIMITS.settlement &&
     canAfford(me, COSTS.settlement) && validSettlementSpots(game, myId).length > 0;
   const canCity = inMain && countBuildings(game, myId, "city") < LIMITS.city &&
@@ -1124,6 +1258,7 @@ export default function Home() {
     }
   };
   const discardRequired = game.pendingDiscards[myId] ?? 0;
+  const goldPending = game.phase === "gold" ? (game.pendingGold?.[myId] ?? 0) : 0;
   const incomingOffer = game.tradeOffer?.toId === myId ? game.tradeOffer : null;
   const outgoingOffer = game.tradeOffer?.fromId === myId ? game.tradeOffer : null;
 
@@ -1179,6 +1314,9 @@ export default function Home() {
             Phòng {roomCode}
           </span>
         )}
+        <span className="rounded-full bg-amber-400/20 px-3 py-1 font-extrabold text-amber-200 ring-1 ring-amber-400/40">
+          {expansion ? "⛵ Bản mở rộng" : "🗺️ Bản tiêu chuẩn"} · thắng {targetPoints} điểm
+        </span>
         <span className="flex-1 font-bold text-slate-100">{statusText()}</span>
         {game.dice && (
           <span key={`${game.turnNumber}-${game.dice.join("-")}`} className="dice-pop text-4xl leading-none" aria-label={`Xúc xắc ${game.dice[0]} và ${game.dice[1]}`}>
@@ -1311,6 +1449,7 @@ export default function Home() {
                     <span>🏠 {countBuildings(game, p.id, "settlement")}</span>
                     <span>🏰 {countBuildings(game, p.id, "city")}</span>
                     <span>🛤️ {countRoads(game, p.id)}</span>
+                    {expansion && <span>⛵ {countShips(game, p.id)}</span>}
                     <span>⚔️ {p.knightsPlayed}</span>
                   </div>
                   {(sc.hasLongestRoad || sc.hasLargestArmy) && (
@@ -1331,16 +1470,36 @@ export default function Home() {
 
         {/* Bàn cờ */}
         <section className="card order-2 p-2 sm:p-3">
-          <div className="mx-auto w-full max-w-[680px]">
-          <Board
-            state={game}
-            validVertices={validVertices}
-            validEdges={validEdges}
-            robberSelectable={isMyTurn && game.phase === "robber"}
-            onVertex={onVertexClick}
-            onEdge={onEdgeClick}
-            onHex={onHexClick}
-          />
+          <div className="flex items-center justify-end gap-1 pb-1" role="group" aria-label="Phóng to bàn cờ">
+            <span className="mr-1 text-sm font-extrabold text-slate-300">🔍 Bàn cờ:</span>
+            {([100, 140, 180] as const).map((zoom) => (
+              <button
+                key={zoom}
+                onClick={() => setBoardZoom(zoom)}
+                aria-pressed={boardZoom === zoom}
+                className={`rounded-full px-2.5 py-1 text-sm font-extrabold transition ${boardZoom === zoom ? "bg-amber-400 text-amber-950" : "bg-white/10 text-slate-200 ring-1 ring-white/25 hover:bg-white/20"}`}
+              >
+                {zoom}%
+              </button>
+            ))}
+          </div>
+          <div className={boardZoom > 100 ? "max-h-[80vh] overflow-auto" : ""}>
+            <div
+              style={{ width: `${boardZoom}%` }}
+              className={boardZoom === 100
+                ? `mx-auto w-full ${expansion ? "max-w-[880px]" : "max-w-[680px]"}`
+                : ""}
+            >
+              <Board
+                state={game}
+                validVertices={validVertices}
+                validEdges={validEdges}
+                robberSelectable={isMyTurn && game.phase === "robber"}
+                onVertex={onVertexClick}
+                onEdge={onEdgeClick}
+                onHex={onHexClick}
+              />
+            </div>
           </div>
           {effectiveSelection && game.phase === "main" && (
             <div className="flex items-center justify-center gap-3 pb-1 pt-2">
@@ -1348,6 +1507,7 @@ export default function Home() {
                 {effectiveSelection === "road" && (game.freeRoads > 0
                   ? `Chọn vị trí xây đường miễn phí (còn ${game.freeRoads} đoạn)`
                   : "Chọn cạnh sáng màu để xây đường")}
+                {effectiveSelection === "ship" && "Chọn cạnh ven biển sáng màu để đóng thuyền ⛵"}
                 {effectiveSelection === "settlement" && "Chọn điểm sáng để xây nhà"}
                 {effectiveSelection === "city" && "Chọn ngôi nhà của bạn để nâng cấp thành phố"}
               </span>
@@ -1375,6 +1535,10 @@ export default function Home() {
               >🎲 Tung xúc xắc</button>
               {actionBtn("🛤️ Xây đường", game.freeRoads > 0 ? `Miễn phí (còn ${game.freeRoads})` : <CostIcons cost={COSTS.road} />,
                 canRoad, () => setSelection(selection === "road" ? null : "road"), effectiveSelection === "road")}
+              {expansion && actionBtn("⛵ Xây thuyền",
+                <CostIcons cost={COSTS.ship} extra={`· còn ${LIMITS.ship - countShips(game, myId)} thuyền`} />,
+                canShip, () => setSelection(selection === "ship" ? null : "ship"),
+                effectiveSelection === "ship")}
               {actionBtn("🏠 Xây nhà", <CostIcons cost={COSTS.settlement} />, canSettlement,
                 () => setSelection(selection === "settlement" ? null : "settlement"), effectiveSelection === "settlement")}
               {inMain && canAfford(me, COSTS.settlement) &&
@@ -1383,7 +1547,9 @@ export default function Home() {
                 <p className="col-span-2 rounded-xl bg-amber-500/15 px-3 py-2 text-sm font-semibold text-amber-200 ring-1 ring-amber-400/30">
                   {countBuildings(game, myId, "settlement") >= LIMITS.settlement
                     ? "Bạn đã dùng hết 5 ngôi nhà. Hãy nâng cấp một nhà thành thành phố để lấy lại một quân nhà, rồi mới xây nhà mới được."
-                    : "Đủ tài nguyên xây nhà nhưng chưa có vị trí hợp lệ: nhà phải nối với đường của bạn và cách mọi nhà/thành phố khác ít nhất 2 giao điểm. Hãy xây đường vươn ra vị trí mới trước nhé."}
+                    : expansion
+                      ? "Đủ tài nguyên xây nhà nhưng chưa có vị trí hợp lệ: nhà phải nối với đường hoặc tuyến thuyền của bạn và cách mọi nhà/thành phố khác ít nhất 2 giao điểm. Hãy xây đường hoặc đóng thuyền vươn ra vị trí mới trước nhé."
+                      : "Đủ tài nguyên xây nhà nhưng chưa có vị trí hợp lệ: nhà phải nối với đường của bạn và cách mọi nhà/thành phố khác ít nhất 2 giao điểm. Hãy xây đường vươn ra vị trí mới trước nhé."}
                 </p>
               )}
               {actionBtn("🏰 Nâng cấp thành phố", <CostIcons cost={COSTS.city} />, canCity,
@@ -1468,6 +1634,36 @@ export default function Home() {
               if (act((s) => discardCards(s, myId, discardSel))) setDiscardSel(emptyHand());
             }}
           >Xác nhận bỏ thẻ</button>
+        </ModalBox>
+      )}
+
+      {goldPending > 0 && (
+        <ModalBox title="✨ Ô vàng! Chọn tài nguyên">
+          <p className="mb-3 font-medium text-slate-200">
+            Nhà/thành phố của bạn kề ô vàng vừa sản xuất. Bạn còn{" "}
+            <b className="text-amber-300">{goldPending} lượt chọn</b> — mỗi lần bấm
+            nhận 1 tài nguyên bất kỳ từ ngân hàng.
+          </p>
+          <div className="grid grid-cols-5 gap-2">
+            {RESOURCES.map((r) => {
+              const stock = bankStock(game, r);
+              return (
+                <button
+                  key={r}
+                  disabled={stock <= 0}
+                  onClick={() => act((s) => chooseGoldResource(s, myId, r))}
+                  className="rounded-xl bg-white/10 px-1 py-3 text-center ring-1 ring-white/25 hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label={`Nhận 1 ${RESOURCE_LABEL[r]} từ ô vàng, ngân hàng còn ${stock}`}
+                >
+                  <ResourceIcon resource={r} className="mx-auto h-12 w-12" />
+                  <div className="text-xs font-extrabold">{RESOURCE_LABEL[r]}</div>
+                  <div className="text-xs font-bold text-slate-300">
+                    {stock > 0 ? `ngân hàng còn ${stock}` : "hết hàng"}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </ModalBox>
       )}
 
@@ -1691,6 +1887,8 @@ export default function Home() {
           score: winnerScore,
           behavior: behaviorStatsOf(game, winner.id),
           totalRoads: countRoads(game, winner.id),
+          totalShips: countShips(game, winner.id),
+          targetPoints: targetPointsOf(game),
         });
         const ranking = [...game.players].sort(
           (a, b) => scoreOf(game, b.id).total - scoreOf(game, a.id).total,
@@ -1765,7 +1963,7 @@ export default function Home() {
                         <td className="px-3 py-2.5">🦹 {behavior.steals}</td>
                         <td className="px-3 py-2.5">🎴 {behavior.devCardsBought}</td>
                         <td className="whitespace-nowrap px-3 py-2.5">
-                          🛤️{behavior.roadsBuilt} 🏠{behavior.settlementsBuilt} 🏰{behavior.citiesBuilt}
+                          🛤️{behavior.roadsBuilt} ⛵{behavior.shipsBuilt ?? 0} 🏠{behavior.settlementsBuilt} 🏰{behavior.citiesBuilt}
                         </td>
                       </tr>
                     );

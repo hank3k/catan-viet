@@ -4,28 +4,36 @@
 // ============================================================
 import {
   GameState, Player, Resource, RESOURCES, COSTS, LIMITS, TradeOffer,
-  current, playerById, totalCards, canAfford, pips, bankRatio,
-  validSettlementSpots, validRoadSpots, validCitySpots, validSetupRoadSpots,
-  respectsDistance, scoreOf, playableDevCards, countRoads, countBuildings,
+  current, playerById, totalCards, canAfford, pips, bankRatio, bankStock,
+  validSettlementSpots, validRoadSpots, validShipSpots, validCitySpots, validSetupRoadSpots,
+  respectsDistance, scoreOf, playableDevCards, countRoads, countShips, countBuildings,
   placeSetupSettlement, placeSetupRoad, rollDice, moveRobber, stealFrom,
-  buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard,
+  buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard,
   bankTrade, createTradeOffer, respondTrade, endTurn, autoDiscard,
+  mapModeOf, targetPointsOf, chooseGoldResource, isResourceTerrain,
 } from "./game";
 
 const RESOURCE_WEIGHT: Record<Resource, number> = {
   wood: 1, brick: 1, sheep: 0.95, wheat: 1.15, ore: 1.2,
 };
 
-/** Điểm hấp dẫn của một đỉnh để đặt nhà: xác suất + đa dạng + cảng. */
+/** Điểm hấp dẫn của một đỉnh để đặt nhà: xác suất + đa dạng + cảng + ô vàng/đảo. */
 export function vertexScore(s: GameState, vid: number): number {
   const v = s.board.vertices[vid];
   let score = 0;
   const seen = new Set<Resource>();
   for (const hid of v.hexIds) {
     const hex = s.board.hexes[hid];
-    if (hex.terrain === "desert" || hex.number === null) continue;
+    if (hex.number === null || hex.terrain === "desert" || hex.terrain === "sea") continue;
+    if (hex.terrain === "gold") {
+      // Ô vàng cho chọn bất kỳ tài nguyên nào nên rất đáng giá.
+      score += pips(hex.number) * 1.45 + 2.4;
+      continue;
+    }
+    if (!isResourceTerrain(hex.terrain)) continue;
     score += pips(hex.number) * RESOURCE_WEIGHT[hex.terrain];
     if (!seen.has(hex.terrain)) { seen.add(hex.terrain); score += 1.6; }
+    if (hex.region === "island") score += 1.2; // đặt chân lên đảo nhỏ
   }
   if (v.port) score += v.port.type === "any" ? 2.2 : 2.8;
   return score;
@@ -64,6 +72,63 @@ function bestRoadEdge(s: GameState, pid: string): number | null {
   }, noiseFor(p));
 }
 
+/** Tiềm năng đặt nhà trong vòng 2 cạnh từ một cạnh thuyền, cộng điểm gần đảo/ô vàng. */
+function shipEdgePotential(s: GameState, edgeId: number): number {
+  const e = s.board.edges[edgeId];
+  let sc = 0;
+  for (const hid of e.hexIds) {
+    const hex = s.board.hexes[hid];
+    if (hex.terrain === "gold") sc += 7;
+    else if (hex.region === "island") sc += 4.5;
+    else if (hex.terrain === "sea") sc += 0.4;
+  }
+  // Nhìn trước 2 cạnh: đầu thuyền đầu tiên thường kề nhà hiện có nên
+  // chưa đặt nhà được, nhưng cạnh thuyền thứ hai có thể chạm đảo nhỏ.
+  const seen = new Map<number, number>([[e.v1, 0], [e.v2, 0]]);
+  let frontier = [e.v1, e.v2];
+  for (let dist = 1; dist <= 2; dist++) {
+    const next: number[] = [];
+    for (const vid of frontier) {
+      for (const edge of s.board.edges) {
+        const other = edge.v1 === vid ? edge.v2 : edge.v2 === vid ? edge.v1 : null;
+        if (other === null || seen.has(other)) continue;
+        seen.set(other, dist);
+        next.push(other);
+      }
+    }
+    frontier = next;
+  }
+  for (const [vid, dist] of seen) {
+    if (respectsDistance(s, vid)) {
+      sc = Math.max(sc, vertexScore(s, vid) * Math.pow(0.85, dist));
+    }
+  }
+  // Thưởng hướng đi về phía đảo nhỏ/ô vàng để chiếc thuyền đầu tiên ra khơi đúng hướng.
+  const islandHexes = s.board.hexes.filter((h) => h.region === "island");
+  if (islandHexes.length) {
+    for (const vid of [e.v1, e.v2]) {
+      const v = s.board.vertices[vid];
+      const nearest = Math.min(
+        ...islandHexes.map((h) => Math.hypot(v.x - h.x, v.y - h.y) - (h.terrain === "gold" ? 0.7 : 0)),
+      );
+      sc += Math.max(0, 5.5 - nearest);
+    }
+  }
+  return sc;
+}
+
+/** Cạnh thuyền tốt nhất: vươn về phía đảo nhỏ/ô vàng và đỉnh đặt nhà tốt. */
+function bestShipEdge(s: GameState, pid: string): number | null {
+  const p = playerById(s, pid);
+  return pickBest(validShipSpots(s, pid), (edgeId) => shipEdgePotential(s, edgeId), noiseFor(p));
+}
+
+/** Tiềm năng ra đảo của tuyến thuyền tốt nhất hiện có (0 nếu không có). */
+function shipPotential(s: GameState, pid: string): number {
+  const edgeId = bestShipEdge(s, pid);
+  return edgeId === null ? 0 : shipEdgePotential(s, edgeId);
+}
+
 function missingFor(p: Player, cost: Partial<Record<Resource, number>>): Resource[] {
   const missing: Resource[] = [];
   for (const r of RESOURCES) {
@@ -83,6 +148,14 @@ function chooseGoal(s: GameState, p: Player): Goal {
     return { name: "settlement", cost: COSTS.settlement };
   }
   if (!settleSpots.length && countBuildings(s, p.id, "settlement") < LIMITS.settlement) {
+    if (
+      mapModeOf(s) === "expansion" &&
+      countShips(s, p.id) < LIMITS.ship &&
+      shipPotential(s, p.id) >= 6 &&
+      missingFor(p, COSTS.ship).length <= missingFor(p, COSTS.road).length + 1
+    ) {
+      return { name: "ship", cost: COSTS.ship };
+    }
     return { name: "road", cost: COSTS.road };
   }
   if (citySpots.length) return { name: "city", cost: COSTS.city };
@@ -104,7 +177,7 @@ export function aiAcceptsTrade(s: GameState, offer: TradeOffer): boolean {
   const paid = value(offer.get, me); // tài nguyên mình đưa
   const threshold = me.difficulty === "easy" ? 0.75 : me.difficulty === "medium" ? 1.0 : 1.18;
   // Không giúp người sắp thắng ở độ khó cao
-  if (me.difficulty === "hard" && scoreOf(s, offer.fromId).total >= 8) return false;
+  if (me.difficulty === "hard" && scoreOf(s, offer.fromId).total >= targetPointsOf(s) - 2) return false;
   return received >= paid * threshold;
 }
 
@@ -116,8 +189,29 @@ export function aiPendingDiscard(s: GameState): string | null {
   return null;
 }
 
+/** Người chơi AI đầu tiên đang chờ chọn tài nguyên từ ô vàng (nếu có). */
+export function aiPendingGold(s: GameState): string | null {
+  for (const pid of Object.keys(s.pendingGold ?? {})) {
+    if ((s.pendingGold?.[pid] ?? 0) > 0 && playerById(s, pid).isAI) return pid;
+  }
+  return null;
+}
+
+/** AI chọn tài nguyên ô vàng: ưu tiên loại còn thiếu cho mục tiêu, rồi loại ít nhất. */
+export function aiChooseGoldResource(s: GameState, pid: string): Resource {
+  const p = playerById(s, pid);
+  const available = RESOURCES.filter((r) => bankStock(s, r) > 0);
+  const pool = available.length ? available : RESOURCES;
+  const goal = chooseGoal(s, p);
+  const missing = missingFor(p, goal.cost).filter((r) => pool.includes(r));
+  if (missing.length) return missing[0];
+  return pool.reduce((best, r) =>
+    p.resources[r] / RESOURCE_WEIGHT[r] < p.resources[best] / RESOURCE_WEIGHT[best] ? r : best,
+  pool[0]);
+}
+
 function chooseRobberHex(s: GameState, p: Player): number {
-  const candidates = s.board.hexes.filter((h) => h.id !== s.robberHexId);
+  const candidates = s.board.hexes.filter((h) => h.id !== s.robberHexId && h.terrain !== "sea");
   const best = pickBest(candidates, (hex) => {
     if (hex.number === null) return -5;
     let sc = 0;
@@ -125,7 +219,8 @@ function chooseRobberHex(s: GameState, p: Player): number {
       if (!v.hexIds.includes(hex.id)) continue;
       const b = s.buildings[v.id];
       if (!b) continue;
-      const weight = pips(hex.number) * (b.type === "city" ? 2 : 1);
+      const weight = pips(hex.number) * (b.type === "city" ? 2 : 1) *
+        (hex.terrain === "gold" ? 1.5 : 1);
       if (b.playerId === p.id) sc -= weight * 2.2;
       else sc += weight * (1 + scoreOf(s, b.playerId).total * 0.12);
     }
@@ -238,6 +333,10 @@ export function aiStep(state: GameState): GameState {
       const pid = aiPendingDiscard(s);
       return pid ? autoDiscard(s, pid) : s;
     }
+    if (s.phase === "gold") {
+      const pid = aiPendingGold(s);
+      return pid ? chooseGoldResource(s, pid, aiChooseGoldResource(s, pid)) : s;
+    }
     if (s.phase === "robber") return moveRobber(s, chooseRobberHex(s, p));
     if (s.phase === "steal") {
       const target = pickBest(
@@ -286,6 +385,24 @@ export function aiStep(state: GameState): GameState {
       const chance = p.difficulty === "easy" ? 0.35 : p.difficulty === "medium" ? 0.65 : 0.9;
       if ((noSpot || surplus) && Math.random() < chance) return buyDevCard(s);
     }
+    // Đóng thuyền vươn ra đảo nhỏ/ô vàng khi hết chỗ đặt nhà trên đảo chính,
+    // hoặc khi tuyến thuyền đã chạm tới vị trí đặt nhà rất tốt.
+    if (
+      mapModeOf(s) === "expansion" &&
+      canAfford(p, COSTS.ship) &&
+      countShips(s, p.id) < LIMITS.ship
+    ) {
+      const settleSpotsNow = validSettlementSpots(s, p.id);
+      const savingForSettlement =
+        settleSpotsNow.length > 0 && missingFor(p, COSTS.settlement).length <= 1;
+      const potential = shipPotential(s, p.id);
+      const wantsShip = !savingForSettlement &&
+        ((!settleSpotsNow.length && potential >= 6) || potential >= 13);
+      if (wantsShip) {
+        const edgeId = bestShipEdge(s, p.id);
+        if (edgeId !== null) return buildShip(s, edgeId);
+      }
+    }
     // Xây đường hướng tới vị trí đặt nhà mới
     if (canAfford(p, COSTS.road) && countRoads(s, p.id) < LIMITS.road) {
       const settleSpots = validSettlementSpots(s, p.id);
@@ -310,6 +427,16 @@ export function aiStep(state: GameState): GameState {
     return endTurn(s);
   } catch {
     // Không bao giờ để AI kẹt: kết thúc lượt nếu đang ở giai đoạn hành động
+    if (s.phase === "gold") {
+      const pid = aiPendingGold(s);
+      if (pid) {
+        const fallback = RESOURCES.find((r) => bankStock(s, r) > 0);
+        if (fallback) {
+          try { return chooseGoldResource(s, pid, fallback); } catch { return s; }
+        }
+      }
+      return s;
+    }
     if (s.phase === "main") {
       try { return endTurn({ ...s, tradeOffer: null, freeRoads: 0 }); } catch { return s; }
     }

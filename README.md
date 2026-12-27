@@ -8,7 +8,12 @@ cùng bạn bè bằng mã phòng / đường link mời.
 
 - **Trang chủ tiếng Việt**: chọn tên, hình đại diện, màu quân; tạo phòng,
   tham gia phòng bằng mã, chơi với máy, hướng dẫn luật chơi đầy đủ.
-- **Chơi với máy**: 3–4 người, độ khó Dễ / Trung bình / Khó. AI tự đặt nhà,
+- **Hai bản đồ do người chơi chọn**: bản đồ tiêu chuẩn (19 ô, 3–4 người,
+  thắng 10 điểm) hoặc bản đồ mở rộng (đảo chính 30 ô, biển, hai đảo nhỏ có
+  ô vàng, thuyền, 3–6 người, thắng 12 điểm). Lựa chọn áp dụng cả khi chơi
+  với máy lẫn khi chủ phòng tạo phòng trực tuyến.
+- **Chơi với máy**: 3–4 người ở bản tiêu chuẩn, 3–6 người ở bản mở rộng,
+  độ khó Dễ / Trung bình / Khó. AI tự đặt nhà,
   tung xúc xắc, xử lý kẻ cướp, xây dựng, mua/chơi thẻ phát triển, giao dịch
   với ngân hàng và với máy khác, phản hồi đề xuất giao dịch của bạn.
   Ván chơi được lưu tự động vào `localStorage`, tải lại trang vẫn chơi tiếp.
@@ -39,6 +44,16 @@ cùng bạn bè bằng mã phòng / đường link mời.
 - **Bàn cờ chuẩn Catan**: 19 ô lục giác (4 rừng, 3 đồi, 4 đồng cỏ, 4 cánh đồng,
   3 núi, 1 sa mạc), thẻ số 2–12 (không có 7), hai số 6/8 không bao giờ kề nhau,
   9 cảng (4 cảng 3:1, 5 cảng 2:1 theo tài nguyên), 54 đỉnh, 72 cạnh.
+- **Bàn cờ mở rộng**: đảo chính 30 ô đất theo hàng 3-4-5-6-5-4-3 (6 rừng,
+  5 đồi, 6 đồng cỏ, 6 cánh đồng, 5 núi, 2 sa mạc), vòng biển 35 ô, hai đảo
+  nhỏ tách biệt bởi biển, mỗi đảo 3 ô gồm 1 ô vàng (số 6 và 8) + 2 ô đất,
+  11 cảng quanh đảo chính. Thuyền tốn 1 Gỗ + 1 Cừu (tối đa 15), đặt trên cạnh
+  chạm biển; cạnh ven biển đặt được cả đường lẫn thuyền. Đường và thuyền
+  không nối trực tiếp tại giao điểm trống, chỉ chuyển tiếp qua nhà/thành phố
+  của mình; tuyến dài nhất tính cả đường + thuyền. Ô vàng cho nhà 1 lượt và
+  thành phố 2 lượt chọn tài nguyên bất kỳ. Ngân hàng 24 thẻ mỗi loại, bộ thẻ
+  phát triển 35 lá. Chưa có cướp biển trên biển, di chuyển thuyền đã đặt hay
+  giai đoạn xây dựng phụ 5–6 người.
 - **Luật đầy đủ**: đặt nhà theo thứ tự rắn, nhà thứ hai nhận tài nguyên,
   luật khoảng cách, sản xuất theo xúc xắc (nhà 1, thành phố 2), ra 7 bỏ thẻ
   + di chuyển kẻ cướp + lấy thẻ ngẫu nhiên, chi phí xây dựng và giới hạn quân
@@ -126,13 +141,15 @@ hãy đặt chúng trong phần cấu hình môi trường của nền tảng tr
 
 ## Luật chơi tóm tắt
 
-- Mục tiêu: đạt **10 điểm** trong lượt của mình (nhà 1, thành phố 2,
+- Mục tiêu: đạt **10 điểm** (bản tiêu chuẩn) hoặc **12 điểm** (bản mở rộng)
+  trong lượt của mình (nhà 1, thành phố 2,
   Đường dài nhất 2, Đội quân lớn nhất 2, thẻ Điểm chiến thắng 1).
 - Đặt nhà ban đầu theo thứ tự rắn; nhà thứ hai nhận tài nguyên từ ô kề.
 - Mỗi lượt: tung 2 xúc xắc → thu hoạch → giao dịch/xây dựng/mua thẻ → kết thúc lượt.
 - Ra 7: người có trên 7 thẻ bỏ một nửa (làm tròn xuống), di chuyển kẻ cướp
   và lấy ngẫu nhiên 1 thẻ từ đối thủ kề ô.
-- Chi phí: Đường 1 Gỗ + 1 Gạch · Nhà 1 Gỗ + 1 Gạch + 1 Cừu + 1 Lúa mì ·
+- Chi phí: Đường 1 Gỗ + 1 Gạch · Thuyền (bản mở rộng) 1 Gỗ + 1 Cừu ·
+  Nhà 1 Gỗ + 1 Gạch + 1 Cừu + 1 Lúa mì ·
   Thành phố 2 Lúa mì + 3 Quặng · Thẻ phát triển 1 Cừu + 1 Lúa mì + 1 Quặng.
 - Giao dịch ngân hàng 4:1, tại cảng 3:1 hoặc 2:1; hoặc trao đổi với người chơi khác.
 
