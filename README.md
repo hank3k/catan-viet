@@ -16,6 +16,14 @@ cùng bạn bè bằng mã phòng / đường link mời.
   sảnh chờ hiển thị người chơi, chủ phòng thêm máy / xóa người / bắt đầu ván.
   Trạng thái đồng bộ qua API + polling, có số phiên bản (version) để tránh
   ghi đè khi hai người hành động cùng lúc. Tải lại trang sẽ tự vào lại phòng.
+- **Tạm dừng & lưu ván bằng mã**: chủ phòng (hoặc người chơi với máy) bấm
+  "⏸ Tạm dừng" để đóng băng ván cho cả phòng, AI ngừng chơi, nhạc vẫn nghe được.
+  Nút "💾 Lưu ván & lấy mã" tạo mã lưu ván đã mã hóa AES-256-GCM phía máy chủ
+  (tiền tố `CATAN1.`); dán mã vào mục "💾 Khôi phục ván đã lưu" ở trang chủ để
+  chơi tiếp sau nhiều ngày, kể cả khi máy chủ khởi động lại. Ván trực tuyến
+  khôi phục vào phòng mới ở trạng thái tạm dừng, bạn bè vào bằng link mời và
+  nhận lại đúng ghế người chơi thật của mình (ghế máy giữ nguyên là máy).
+  Ván chơi với máy vẫn tự lưu `localStorage` như trước.
 - **Nhạc nền YouTube**: nút 🎵 Nhạc nền ở góc dưới bên trái, tìm bài hát trực
   tiếp theo tên/ca sĩ (có ảnh bìa, kênh, thời lượng), bấm là phát hoặc thêm
   vào danh sách của bạn; có sẵn vài danh sách gợi ý (quán rượu trung cổ,
@@ -86,10 +94,14 @@ Logic game tách hẳn khỏi giao diện: mọi hành động là hàm thuần 
 
 ## Biến môi trường
 
-Bản hiện tại **không cần** biến môi trường nào. File `.env.example` liệt kê
-các biến dành cho hướng nâng cấp Supabase trong tương lai
-(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-`SUPABASE_SERVICE_ROLE_KEY`). Không bao giờ commit giá trị thật vào mã nguồn;
+Chạy cục bộ không cần biến môi trường nào. Khi triển khai riêng tư/lâu dài nên đặt:
+`GAME_ACCESS_CODE` (mã truy cập, chỉ ai có link kèm mã mới vào chơi) và
+`GAME_SAVE_SECRET` (khóa mã hóa mã lưu ván; thiếu biến này máy chủ dùng
+`GAME_ACCESS_CODE`, rồi tới khóa phát triển cố định — đổi khóa sẽ làm mã lưu
+ván cũ không khôi phục được). File `.env.example` còn liệt kê các biến dành
+cho hướng nâng cấp Supabase trong tương lai (`NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) và
+`YOUTUBE_API_KEY` tùy chọn cho tìm nhạc. Không bao giờ commit giá trị thật vào mã nguồn;
 hãy đặt chúng trong phần cấu hình môi trường của nền tảng triển khai
 (ví dụ Vercel → Settings → Environment Variables).
 

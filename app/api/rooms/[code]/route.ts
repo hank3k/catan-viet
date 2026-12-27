@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  getRoom, joinRoom, addAI, removePlayer, startRoom, updateRoomGame,
+  getRoom, joinRoom, addAI, removePlayer, startRoom, updateRoomGame, claimSeat,
 } from "@/lib/rooms";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +34,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       case "start":
       case "restart":
         return NextResponse.json({ room: startRoom(code, body.playerId) });
+      case "claimSeat": {
+        const { room, playerId } = claimSeat(code, String(body.seatId ?? ""));
+        return NextResponse.json({ room, playerId });
+      }
       case "update": {
         const { room, conflict } = updateRoomGame(
           code, body.playerId, body.game, Number(body.baseVersion));

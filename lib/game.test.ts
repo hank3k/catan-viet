@@ -5,7 +5,7 @@ import {
   rollDice, buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard,
   bankTrade, bankRatio, scoreOf, longestRoadLength, autoDiscard, moveRobber,
   stealFrom, createTradeOffer, respondTrade, endTurn, GameState, PlayerConfig,
-  countBuildings, totalCards,
+  countBuildings, totalCards, setPaused,
 } from "./game";
 import { aiStep } from "./ai";
 
@@ -397,5 +397,20 @@ describe("rà soát luật chuẩn", () => {
     const d1 = Math.min(6, sum - 1);
     s = rollDice(s, [d1, sum - d1]);
     expect(s.players[0].resources[resource]).toBe(0);
+  });
+});
+
+describe("tạm dừng ván", () => {
+  it("setPaused bật/tắt trạng thái và ghi nhật ký, không sửa ván gốc", () => {
+    const s = setupDone(5);
+    const paused = setPaused(s, true, "Người 1");
+    expect(paused.paused).toBe(true);
+    expect(paused.pausedByName).toBe("Người 1");
+    expect(s.paused).toBeUndefined();
+    const resumed = setPaused(paused, false, "Người 1");
+    expect(resumed.paused).toBe(false);
+    expect(resumed.pausedByName).toBeUndefined();
+    expect(resumed.phase).toBe(s.phase);
+    expect(resumed.currentPlayer).toBe(s.currentPlayer);
   });
 });

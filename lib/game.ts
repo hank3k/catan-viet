@@ -99,6 +99,9 @@ export interface GameState {
   freeRoads: number;
   tradeOffer: TradeOffer | null;
   turnNumber: number;
+  /** Tạm dừng ván (tùy chọn để tương thích ván đã lưu cũ). */
+  paused?: boolean;
+  pausedByName?: string;
   winnerId: string | null;
   longestRoadHolder: string | null;
   largestArmyHolder: string | null;
@@ -907,5 +910,14 @@ export function endTurn(state: GameState): GameState {
   s.turnNumber += 1;
   s.phase = "roll";
   addLog(s, `Đến lượt ${current(s).name}.`);
+  return s;
+}
+
+// ---------- Tạm dừng ván ----------
+export function setPaused(state: GameState, paused: boolean, byName: string): GameState {
+  const s = clone(state);
+  s.paused = paused;
+  s.pausedByName = paused ? byName : undefined;
+  addLog(s, paused ? `⏸ ${byName} đã tạm dừng ván chơi.` : `▶ ${byName} tiếp tục ván chơi.`);
   return s;
 }

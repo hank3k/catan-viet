@@ -12,6 +12,10 @@ export interface Room {
   players: PlayerConfig[];
   status: "waiting" | "playing";
   game: GameState | null;
+  /** Phòng tạo từ mã lưu ván: bạn bè cần nhận lại ghế người chơi thật của mình. */
+  restored?: boolean;
+  /** Các ghế người chơi thật đã có người nhận (chỉ dùng cho phòng khôi phục). */
+  claimedSeats?: string[];
   version: number;
   updatedAt: number;
 }
@@ -128,4 +132,39 @@ function mustRoom(code: string): Room {
 function touch(room: Room) {
   room.version += 1;
   room.updatedAt = Date.now();
+}
+
+/** Tạo phòng mới chứa sẵn ván đã lưu (ở trạng thái tạm dừng), người khôi phục giữ ghế chủ phòng cũ. */
+export function createRoomFromSave(game: GameState, hostId: string): { room: Room; playerId: string } {
+  const host = game.players.find((p) => p.id === hostId);
+  if (!host || host.isAI) throw new Error("Ghế chủ phòng trong mã lưu không hợp lệ.");
+  const pausedGame: GameState = { ...game, paused: true, pausedByName: host.name };
+  const room: Room = {
+    code: newCode(), hostId,
+    players: game.players.map((p) => ({
+      id: p.id, name: p.name, avatar: p.avatar, color: p.color,
+      isAI: p.isAI, difficulty: p.difficulty,
+    })),
+    status: "playing", game: pausedGame, version: 1, updatedAt: Date.now(),
+    restored: true, claimedSeats: [hostId],
+  };
+  rooms.set(room.code, room);
+  return { room, playerId: hostId };
+}
+
+/** Nhận lại một ghế người chơi thật chưa có người nhận trong phòng khôi phục. */
+export function claimSeat(code: string, seatId: string): { room: Room; playerId: string } {
+  const room = mustRoom(code);
+  if (!room.restored || room.status !== "playing") {
+    throw new Error("Phòng này không phải phòng khôi phục từ ván đã lưu.");
+  }
+  const seat = room.players.find((p) => p.id === seatId);
+  if (!seat || seat.isAI) throw new Error("Ghế người chơi không hợp lệ.");
+  room.claimedSeats = room.claimedSeats ?? [];
+  if (room.claimedSeats.includes(seatId)) {
+    throw new Error(`Ghế của ${seat.name} đã có người nhận. Hãy chọn ghế của chính bạn.`);
+  }
+  room.claimedSeats.push(seatId);
+  touch(room);
+  return { room, playerId: seatId };
 }

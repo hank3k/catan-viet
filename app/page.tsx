@@ -15,7 +15,7 @@ import {
   validSettlementSpots, validRoadSpots, validCitySpots, validSetupRoadSpots,
   placeSetupSettlement, placeSetupRoad, rollDice, discardCards, moveRobber, stealFrom,
   buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard, bankTrade,
-  createTradeOffer, respondTrade, cancelTrade, endTurn,
+  createTradeOffer, respondTrade, cancelTrade, endTurn, setPaused,
 } from "@/lib/game";
 import { aiStep, aiAcceptsTrade, aiPendingDiscard } from "@/lib/ai";
 import type { Room } from "@/lib/rooms";
@@ -39,9 +39,9 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: "Dễ", medium: "Trung bình", hard: "Khó",
 };
 
-type Screen = "home" | "ai-setup" | "lobby" | "game";
+type Screen = "home" | "ai-setup" | "lobby" | "game" | "claim-seat";
 type Selection = "road" | "settlement" | "city" | null;
-type Modal = "rules" | "bank" | "trade" | "devYear" | "devMonopoly" | null;
+type Modal = "rules" | "bank" | "trade" | "devYear" | "devMonopoly" | "save" | null;
 
 function ModalBox({ title, onClose, children }: {
   title: string; onClose?: () => void; children: React.ReactNode;
@@ -175,6 +175,9 @@ export default function Home() {
   const [tradeGive, setTradeGive] = useState<ResourceHand>(emptyHand());
   const [tradeGet, setTradeGet] = useState<ResourceHand>(emptyHand());
   const [yearPicks, setYearPicks] = useState<Resource[]>([]);
+  const [saveCodeInput, setSaveCodeInput] = useState("");
+  const [savedCode, setSavedCode] = useState("");
+  const [pendingRoom, setPendingRoom] = useState<Room | null>(null);
 
   const versionRef = useRef(0);
   const pushingRef = useRef(false);
@@ -206,6 +209,8 @@ export default function Home() {
       const session = JSON.parse(localStorage.getItem("catan-room") ?? "null");
       if (session?.code && session?.playerId && (!code || code.toUpperCase() === session.code)) {
         void resumeRoom(session.code, session.playerId);
+      } else if (code) {
+        void checkRestoredRoom(code.toUpperCase());
       }
     } catch { /* bỏ qua dữ liệu hỏng */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -311,6 +316,7 @@ export default function Home() {
   /** Thực hiện một hành động của người chơi local; trả về trạng thái mới hoặc null nếu lỗi. */
   const act = useCallback((fn: (s: GameState) => GameState): GameState | null => {
     if (!game) return null;
+    if (game.paused) { showNotice("Ván đang tạm dừng."); return null; }
     try {
       const next = fn(game);
       applyState(next);
@@ -323,7 +329,7 @@ export default function Home() {
 
   // ---------- AI tự động chơi ----------
   useEffect(() => {
-    if (screen !== "game" || !game || game.phase === "gameover") return;
+    if (screen !== "game" || !game || game.phase === "gameover" || game.paused) return;
     if (mode === "online" && !isHost) return;
     const offerToAI = game.tradeOffer &&
       playerById(game, game.tradeOffer.toId).isAI;
@@ -366,12 +372,19 @@ export default function Home() {
     setBusy(true);
     try {
       const session = JSON.parse(localStorage.getItem("catan-room") ?? "null");
-      if (session?.code === code && session?.playerId) {
-        const data = await api(`/api/rooms/${code}`);
-        if (data.room.players.some((p: PlayerConfig) => p.id === session.playerId)) {
-          enterRoom(data.room, session.playerId);
+      const existing = await api(`/api/rooms/${code}`);
+      if (session?.code === code && session?.playerId &&
+          existing.room.players.some((p: PlayerConfig) => p.id === session.playerId)) {
+        enterRoom(existing.room, session.playerId);
+        return;
+      }
+      if (existing.room.status === "playing") {
+        if (existing.room.restored) {
+          setPendingRoom(existing.room);
+          setScreen("claim-seat");
           return;
         }
+        throw new Error("Phòng đã bắt đầu chơi.");
       }
       const data = await api(`/api/rooms/${code}`, {
         action: "join", name: displayName, avatar, color,
@@ -481,6 +494,91 @@ export default function Home() {
     } catch {
       showNotice(`Link mời: ${link}`);
     }
+  }
+
+  // ---------- Tạm dừng, lưu ván, khôi phục ----------
+  const canPauseOrSave = mode === "ai" || isHost;
+
+  function togglePause() {
+    if (!game || !canPauseOrSave) return;
+    applyState(setPaused(game, !game.paused, game.players.find((p) => p.id === myId)?.name ?? displayName));
+  }
+
+  async function createSaveCode() {
+    if (!game || !canPauseOrSave) return;
+    setBusy(true);
+    try {
+      const data = await api("/api/save", {
+        game, mode, myId,
+        hostId: mode === "online" ? room?.hostId ?? myId : myId,
+      });
+      setSavedCode(data.code);
+      setModal("save");
+    } catch (e) { showError(e); } finally { setBusy(false); }
+  }
+
+  async function copySavedCode() {
+    try {
+      await navigator.clipboard.writeText(savedCode);
+      showNotice("Đã sao chép mã lưu ván. Hãy cất giữ cẩn thận nhé.");
+    } catch {
+      showNotice("Hãy bôi đen mã lưu ván rồi sao chép thủ công.");
+    }
+  }
+
+  async function restoreFromCode() {
+    const code = saveCodeInput.trim();
+    if (!code) { showError(new Error("Hãy dán mã lưu ván bắt đầu bằng CATAN1.")); return; }
+    setBusy(true);
+    try {
+      const data = await api("/api/save/restore", { code });
+      setSaveCodeInput("");
+      setWinnerDismissed(false);
+      setSelection(null);
+      if (data.mode === "online") {
+        enterRoom(data.room, data.playerId);
+        showNotice("Đã khôi phục ván trực tuyến. Sao chép link mời gửi bạn bè vào lại, đủ người rồi bấm Tiếp tục chơi.");
+      } else {
+        setMode("ai");
+        setMyId(data.myId);
+        setRoom(null);
+        setRoomCode("");
+        setGame(data.game);
+        setScreen("game");
+        try {
+          localStorage.setItem("catan-ai-game", JSON.stringify({ game: data.game, myId: data.myId }));
+          setHasSavedGame(true);
+        } catch { /* bỏ qua */ }
+        showNotice("Đã khôi phục ván chơi với máy. Bấm Tiếp tục chơi khi sẵn sàng.");
+      }
+    } catch (e) { showError(e); } finally { setBusy(false); }
+  }
+
+  async function checkRestoredRoom(code: string) {
+    try {
+      const data = await api(`/api/rooms/${code}`);
+      if (data.room.status === "playing" && data.room.restored) {
+        setPendingRoom(data.room);
+        setScreen("claim-seat");
+      }
+    } catch { /* phòng không tồn tại, ở lại trang chủ */ }
+  }
+
+  async function claimSeatFlow(seatId: string) {
+    if (!pendingRoom) return;
+    setBusy(true);
+    try {
+      const data = await api(`/api/rooms/${pendingRoom.code}`, { action: "claimSeat", seatId });
+      setPendingRoom(null);
+      enterRoom(data.room, data.playerId);
+      showNotice("Đã vào lại đúng ghế của bạn. Chờ chủ phòng bấm Tiếp tục chơi nhé.");
+    } catch (e) {
+      showError(e);
+      try {
+        const fresh = await api(`/api/rooms/${pendingRoom.code}`);
+        setPendingRoom(fresh.room);
+      } catch { /* bỏ qua */ }
+    } finally { setBusy(false); }
   }
 
   // ---------- Thông tin suy ra từ ván chơi ----------
@@ -680,6 +778,25 @@ export default function Home() {
           </button>
         </div>
 
+        <div className="card mt-4 flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <label className="label" htmlFor="save-code">💾 Khôi phục ván đã lưu</label>
+            <input
+              id="save-code" className="input"
+              placeholder="Dán mã lưu ván bắt đầu bằng CATAN1.…"
+              value={saveCodeInput}
+              onChange={(e) => setSaveCodeInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void restoreFromCode(); }}
+            />
+            <p className="mt-1.5 text-sm text-slate-300">
+              Ván chơi với máy vào thẳng ván cũ; ván trực tuyến tạo phòng mới để bạn bè vào lại đúng ghế.
+            </p>
+          </div>
+          <button className="btn-primary !py-3" disabled={busy} onClick={restoreFromCode}>
+            💾 Khôi phục ván
+          </button>
+        </div>
+
         <div className="mt-8 grid gap-4 text-center sm:grid-cols-3">
           <div className="card p-5">
             <div className="flex justify-center gap-1.5">
@@ -751,6 +868,51 @@ export default function Home() {
               🎲 Bắt đầu ván chơi
             </button>
           </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ---------- Chọn ghế khi vào lại phòng khôi phục ----------
+  if (screen === "claim-seat" && pendingRoom) {
+    const claimed = new Set(pendingRoom.claimedSeats ?? []);
+    return (
+      <main className="mx-auto w-full max-w-2xl px-4 py-10">
+        {toasts}
+        <button className="btn-secondary mb-6" onClick={() => { setPendingRoom(null); setScreen("home"); }}>
+          ← Về trang chủ
+        </button>
+        <h1 className="text-4xl font-black">💾 Vào lại ván đã lưu</h1>
+        <p className="mt-2 text-slate-300">
+          Phòng <b className="text-amber-300">{pendingRoom.code}</b> đang tạm dừng chờ mọi người vào lại.
+          Hãy chọn đúng ghế người chơi của bạn trong ván cũ:
+        </p>
+        <div className="card mt-6 p-5">
+          <ul className="space-y-2">
+            {pendingRoom.players.map((p) => {
+              const taken = p.isAI || claimed.has(p.id);
+              return (
+                <li key={p.id} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3">
+                  <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="h-10 w-10" />
+                  <span className="h-4 w-4 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
+                  <span className="flex-1 font-bold">
+                    {p.name}
+                    {p.id === pendingRoom.hostId && <span className="text-slate-300"> · 👑 Chủ phòng</span>}
+                    {p.isAI && <span className="text-slate-300"> · Máy {DIFFICULTY_LABEL[p.difficulty ?? "medium"]}</span>}
+                    {!p.isAI && claimed.has(p.id) && <span className="text-emerald-300"> · Đã vào lại ✓</span>}
+                  </span>
+                  {!taken && (
+                    <button className="btn-primary !px-4 !py-2" disabled={busy} onClick={() => claimSeatFlow(p.id)}>
+                      Đây là ghế của tôi
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-sm font-semibold text-slate-300">
+            Ghế máy giữ nguyên là máy. Khi mọi người vào đủ, chủ phòng sẽ bấm Tiếp tục chơi.
+          </p>
         </div>
       </main>
     );
@@ -930,6 +1092,12 @@ export default function Home() {
           <span key={`${game.turnNumber}-${game.dice.join("-")}`} className="dice-pop text-4xl leading-none" aria-label={`Xúc xắc ${game.dice[0]} và ${game.dice[1]}`}>
             {DICE_FACES[game.dice[0] - 1]}{DICE_FACES[game.dice[1] - 1]}
           </span>
+        )}
+        {canPauseOrSave && !game.paused && game.phase !== "gameover" && (
+          <>
+            <button className="btn-secondary !px-3 !py-1.5" onClick={togglePause}>⏸ Tạm dừng</button>
+            <button className="btn-secondary !px-3 !py-1.5" disabled={busy} onClick={createSaveCode}>💾 Lưu ván & lấy mã</button>
+          </>
         )}
         <button className="btn-secondary !px-3 !py-1.5" onClick={() => setModal("rules")}>📖 Luật chơi</button>
         <button className="btn-secondary !px-3 !py-1.5" onClick={leaveToHome}>🏠 Trang chủ</button>
@@ -1331,6 +1499,71 @@ export default function Home() {
               </button>
             ))}
           </div>
+        </ModalBox>
+      )}
+
+      {game.paused && game.phase !== "gameover" && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-[2px]" role="status" aria-live="polite">
+          <div className="card w-full max-w-md p-6 text-center">
+            <p className="text-6xl">⏸</p>
+            <h2 className="mt-3 text-3xl font-black">Ván đang tạm dừng</h2>
+            <p className="mt-2 font-semibold text-slate-200">
+              {game.pausedByName ? `${game.pausedByName} đã tạm dừng ván chơi.` : "Ván chơi đang được tạm dừng."}
+              {mode === "online" && !isHost ? " Chờ chủ phòng tiếp tục nhé." : ""}
+            </p>
+            <p className="mt-1 text-sm text-slate-300">Nhạc nền vẫn nghe được ở góc dưới bên trái 🎵</p>
+            <div className="mt-5 grid gap-2">
+              {canPauseOrSave && (
+                <button className="btn-primary !py-3 text-lg" onClick={togglePause}>▶ Tiếp tục chơi</button>
+              )}
+              {canPauseOrSave && (
+                <button className="btn-secondary !py-3" disabled={busy} onClick={createSaveCode}>
+                  💾 Lưu ván & lấy mã
+                </button>
+              )}
+              {mode === "online" && isHost && (
+                <button className="btn-secondary !py-3" onClick={copyInvite}>
+                  🔗 Sao chép link mời bạn bè vào lại
+                </button>
+              )}
+              <button className="btn-secondary !py-3" onClick={leaveToHome}>🏠 Về trang chủ</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal === "save" && (
+        <ModalBox title="💾 Mã lưu ván của bạn" onClose={() => setModal(null)}>
+          <p className="font-semibold text-slate-200">
+            Hãy sao chép và cất giữ mã này. Sau này dán mã vào mục
+            <b> “💾 Khôi phục ván đã lưu”</b> ở trang chủ để chơi tiếp đúng trạng thái này,
+            kể cả sau nhiều ngày hay khi máy chủ khởi động lại.
+          </p>
+          <textarea
+            className="input mt-3 h-28 w-full break-all text-xs"
+            readOnly value={savedCode}
+            onFocus={(e) => e.target.select()}
+            aria-label="Mã lưu ván"
+          />
+          <button className="btn-primary mt-3 w-full !py-3" onClick={copySavedCode}>
+            📋 Sao chép mã lưu ván
+          </button>
+          <p className="mt-3 text-sm font-semibold text-amber-200">
+            ⚠️ Mã này chứa toàn bộ ván chơi đã mã hóa. Ai có mã đều khôi phục được ván,
+            nên chỉ chia sẻ cho người chơi cùng ván.
+          </p>
+          {mode === "ai" && (
+            <p className="mt-2 text-sm text-slate-300">
+              Ván chơi với máy cũng đang tự lưu trên trình duyệt này, tải lại trang vẫn chơi tiếp được.
+              Mã lưu ván hữu ích khi đổi máy hoặc muốn giữ ván lâu dài.
+            </p>
+          )}
+          {mode === "online" && (
+            <p className="mt-2 text-sm text-slate-300">
+              Khi khôi phục, ván mở lại ở trạng thái tạm dừng trong phòng mới;
+              bạn bè vào bằng link mời và nhận lại đúng ghế của mình.
+            </p>
+          )}
         </ModalBox>
       )}
 
