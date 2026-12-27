@@ -213,6 +213,14 @@ describe("xây dựng và chi phí", () => {
     if (type !== "victoryPoint") {
       expect(() => playDevCard(s, type, { resource: "wood", resource2: "brick" })).toThrow();
     }
+    // Chơi thẻ (thẻ cũ) ghi lại để popup thông báo cho mọi người
+    s.players[0].devCards = [{ type: "monopoly", boughtTurn: 0 }];
+    s.players[1].resources.wood = 3;
+    const played = playDevCard(s, "monopoly", { resource: "wood" });
+    expect(played.lastDevCardPlay).toMatchObject({
+      byId: "p0", type: "monopoly", resources: ["wood"],
+    });
+    expect(played.lastDevCardPlay?.taken).toBeGreaterThanOrEqual(3);
   });
 });
 

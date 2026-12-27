@@ -117,6 +117,11 @@ export interface GameState {
     id: number; fromId: string; toId: string; accepted: boolean;
     give: Partial<ResourceHand>; get: Partial<ResourceHand>;
   } | null;
+  /** Thẻ phát triển vừa được chơi để popup thông báo cho mọi người (tùy chọn cho ván cũ). */
+  lastDevCardPlay?: {
+    id: number; byId: string; type: DevCardType;
+    resources?: Resource[]; taken?: number; freeRoads?: number; knightsTotal?: number;
+  } | null;
   turnNumber: number;
   /** Tạm dừng ván (tùy chọn để tương thích ván đã lưu cũ). */
   paused?: boolean;
@@ -315,7 +320,7 @@ export function createGame(configs: PlayerConfig[], seed?: number): GameState {
     dice: null, diceRollId: 0, robberHexId: desert.id, robberReturnPhase: "main",
     stealCandidates: [], lastSteal: null, pendingDiscards: {},
     devDeck: createDevDeck(rng), devPlayedThisTurn: false, freeRoads: 0,
-    tradeOffer: null, lastTradeResult: null, turnNumber: 1, winnerId: null,
+    tradeOffer: null, lastTradeResult: null, lastDevCardPlay: null, turnNumber: 1, winnerId: null,
     behaviorStats: Object.fromEntries(players.map((p) => [p.id, emptyBehaviorStats()])),
     longestRoadHolder: null, largestArmyHolder: null,
     log: [`Ván chơi bắt đầu với ${n} người chơi. ${players[0].name} đặt nhà đầu tiên.`],
@@ -838,14 +843,21 @@ export function playDevCard(state: GameState, type: DevCardType, opts: DevOption
   if (idx < 0) throw new Error("Không có thẻ này, hoặc thẻ vừa mua trong lượt này chưa chơi được.");
   p.devCards.splice(idx, 1);
   s.devPlayedThisTurn = true;
+  const announce = (extra: Partial<NonNullable<GameState["lastDevCardPlay"]>> = {}) => {
+    s.lastDevCardPlay = {
+      id: (s.lastDevCardPlay?.id ?? 0) + 1, byId: p.id, type, ...extra,
+    };
+  };
   if (type === "knight") {
     p.knightsPlayed += 1;
     s.robberReturnPhase = s.phase;
     s.phase = "robber";
+    announce({ knightsTotal: p.knightsPlayed });
     addLog(s, `⚔️ ${p.name} chơi thẻ Hiệp sĩ (tổng ${p.knightsPlayed}).`);
     refreshAwards(s);
   } else if (type === "roadBuilding") {
     s.freeRoads += Math.min(2, LIMITS.road - countRoads(s, p.id));
+    announce({ freeRoads: s.freeRoads });
     addLog(s, `🛤️ ${p.name} chơi thẻ Xây dựng đường: xây miễn phí ${s.freeRoads} đoạn đường.`);
   } else if (type === "yearOfPlenty") {
     if (!opts.resource || !opts.resource2) throw new Error("Hãy chọn 2 tài nguyên muốn nhận.");
@@ -855,6 +867,7 @@ export function playDevCard(state: GameState, type: DevCardType, opts: DevOption
     }
     p.resources[opts.resource] += 1;
     p.resources[opts.resource2] += 1;
+    announce({ resources: [opts.resource, opts.resource2] });
     addLog(s, `🌟 ${p.name} chơi thẻ Năm bội thu, nhận ${RESOURCE_LABEL[opts.resource]} và ${RESOURCE_LABEL[opts.resource2]}.`);
   } else if (type === "monopoly") {
     if (!opts.resource) throw new Error("Hãy chọn loại tài nguyên độc quyền.");
@@ -865,6 +878,7 @@ export function playDevCard(state: GameState, type: DevCardType, opts: DevOption
       other.resources[opts.resource] = 0;
     }
     p.resources[opts.resource] += taken;
+    announce({ resources: [opts.resource], taken });
     addLog(s, `👑 ${p.name} chơi thẻ Độc quyền ${RESOURCE_LABEL[opts.resource]}, thu được ${taken} thẻ.`);
   }
   checkWin(s);
