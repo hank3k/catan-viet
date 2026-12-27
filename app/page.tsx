@@ -462,7 +462,18 @@ export default function Home() {
   }
 
   async function copyInvite() {
-    const link = `${window.location.origin}/?room=${roomCode}`;
+    // Kèm mã truy cập riêng tư vào link mời để bạn bè mở là vào thẳng phòng.
+    let accessCode = "";
+    try {
+      accessCode = localStorage.getItem("catan-access-code") ?? "";
+      if (!accessCode) {
+        const hint = document.cookie.split("; ").find((c) => c.startsWith("catan-access-hint="));
+        accessCode = hint ? decodeURIComponent(hint.split("=").slice(1).join("=")) : "";
+        if (accessCode) localStorage.setItem("catan-access-code", accessCode);
+      }
+    } catch { /* bỏ qua */ }
+    const link = `${window.location.origin}/?room=${roomCode}` +
+      (accessCode ? `&vao=${encodeURIComponent(accessCode)}` : "");
     try {
       await navigator.clipboard.writeText(link);
       showNotice("Đã sao chép đường link mời bạn bè.");

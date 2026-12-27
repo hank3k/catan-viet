@@ -12,6 +12,7 @@ const beVietnam = Be_Vietnam_Pro({
 export const metadata: Metadata = {
   title: "CATAN Việt — Khám phá vùng đất mới",
   description: "Chơi board game Catan bằng tiếng Việt: tạo phòng cùng bạn bè hoặc đấu với máy, đầy đủ luật chơi.",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
