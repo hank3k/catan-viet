@@ -112,6 +112,11 @@ export interface GameState {
   devPlayedThisTurn: boolean;
   freeRoads: number;
   tradeOffer: TradeOffer | null;
+  /** Kết quả giao dịch gần nhất để popup cho mọi người cùng biết (tùy chọn cho ván cũ). */
+  lastTradeResult?: {
+    id: number; fromId: string; toId: string; accepted: boolean;
+    give: Partial<ResourceHand>; get: Partial<ResourceHand>;
+  } | null;
   turnNumber: number;
   /** Tạm dừng ván (tùy chọn để tương thích ván đã lưu cũ). */
   paused?: boolean;
@@ -310,7 +315,7 @@ export function createGame(configs: PlayerConfig[], seed?: number): GameState {
     dice: null, diceRollId: 0, robberHexId: desert.id, robberReturnPhase: "main",
     stealCandidates: [], lastSteal: null, pendingDiscards: {},
     devDeck: createDevDeck(rng), devPlayedThisTurn: false, freeRoads: 0,
-    tradeOffer: null, turnNumber: 1, winnerId: null,
+    tradeOffer: null, lastTradeResult: null, turnNumber: 1, winnerId: null,
     behaviorStats: Object.fromEntries(players.map((p) => [p.id, emptyBehaviorStats()])),
     longestRoadHolder: null, largestArmyHolder: null,
     log: [`Ván chơi bắt đầu với ${n} người chơi. ${players[0].name} đặt nhà đầu tiên.`],
@@ -913,6 +918,11 @@ export function respondTrade(state: GameState, responderId: string, accept: bool
   const from = playerById(s, offer.fromId);
   const to = playerById(s, offer.toId);
   if (!accept) {
+    s.lastTradeResult = {
+      id: (s.lastTradeResult?.id ?? 0) + 1,
+      fromId: from.id, toId: to.id, accepted: false,
+      give: { ...offer.give }, get: { ...offer.get },
+    };
     addLog(s, `${to.name} từ chối đề xuất giao dịch của ${from.name}.`);
     s.tradeOffer = null;
     return s;
@@ -927,6 +937,11 @@ export function respondTrade(state: GameState, responderId: string, accept: bool
   }
   bumpBehavior(s, from.id, "trades");
   bumpBehavior(s, to.id, "trades");
+  s.lastTradeResult = {
+    id: (s.lastTradeResult?.id ?? 0) + 1,
+    fromId: from.id, toId: to.id, accepted: true,
+    give: { ...offer.give }, get: { ...offer.get },
+  };
   addLog(s, `🤝 ${from.name} và ${to.name} đã giao dịch thành công.`);
   s.tradeOffer = null;
   return s;

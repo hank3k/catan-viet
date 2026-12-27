@@ -6,6 +6,7 @@ import DiceOverlay from "@/components/DiceOverlay";
 import Avatar from "@/components/Avatar";
 import DevCardOverlay, { DEV_META } from "@/components/DevCardOverlay";
 import StealOverlay from "@/components/StealOverlay";
+import TradeResultOverlay from "@/components/TradeResultOverlay";
 import { MEME_AVATARS } from "@/lib/avatarImages";
 import {
   GameState, PlayerConfig, Resource, DevCardType, Difficulty, ResourceHand,
@@ -1167,6 +1168,7 @@ export default function Home() {
       <DiceOverlay game={game} myId={myId} />
       <DevCardOverlay game={game} myId={myId} />
       <StealOverlay game={game} myId={myId} />
+      <TradeResultOverlay game={game} myId={myId} />
       {/* Thanh trạng thái trên cùng */}
       <header className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-3">
         <span className="text-2xl font-black">CATAN <span className="text-amber-400">VIỆT</span></span>

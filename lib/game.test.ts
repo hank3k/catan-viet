@@ -246,10 +246,12 @@ describe("giao dịch", () => {
     expect(() => respondTrade(s, "p2", true)).toThrow();
     s = respondTrade(s, "p1", false);
     expect(s.tradeOffer).toBeNull();
+    expect(s.lastTradeResult).toMatchObject({ accepted: false, fromId: "p0", toId: "p1" });
     s = createTradeOffer(s, "p1", { wood: 1 }, { brick: 1 });
     s = respondTrade(s, "p1", true);
     expect(s.players[0].resources).toMatchObject({ wood: 1, brick: 1 });
     expect(s.players[1].resources).toMatchObject({ wood: 1, brick: 0 });
+    expect(s.lastTradeResult).toMatchObject({ accepted: true, give: { wood: 1 }, get: { brick: 1 } });
   });
 });
 
