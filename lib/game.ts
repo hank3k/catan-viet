@@ -69,6 +69,20 @@ export interface TradeOffer {
   fromId: string; toId: string;
   give: Partial<ResourceHand>; get: Partial<ResourceHand>;
 }
+export interface PlayerBehaviorStats {
+  harvested: number;
+  trades: number;
+  devCardsBought: number;
+  steals: number;
+  roadsBuilt: number;
+  settlementsBuilt: number;
+  citiesBuilt: number;
+}
+export const emptyBehaviorStats = (): PlayerBehaviorStats => ({
+  harvested: 0, trades: 0, devCardsBought: 0, steals: 0,
+  roadsBuilt: 0, settlementsBuilt: 0, citiesBuilt: 0,
+});
+
 export interface PlayerConfig {
   id: string; name: string; avatar: string; color: string;
   isAI: boolean; difficulty?: Difficulty;
@@ -103,6 +117,8 @@ export interface GameState {
   paused?: boolean;
   pausedByName?: string;
   winnerId: string | null;
+  /** Bộ đếm hành vi để tổng quan cuối ván (tùy chọn cho ván/mã lưu cũ). */
+  behaviorStats?: Record<string, PlayerBehaviorStats>;
   longestRoadHolder: string | null;
   largestArmyHolder: string | null;
   log: string[];
@@ -295,6 +311,7 @@ export function createGame(configs: PlayerConfig[], seed?: number): GameState {
     stealCandidates: [], lastSteal: null, pendingDiscards: {},
     devDeck: createDevDeck(rng), devPlayedThisTurn: false, freeRoads: 0,
     tradeOffer: null, turnNumber: 1, winnerId: null,
+    behaviorStats: Object.fromEntries(players.map((p) => [p.id, emptyBehaviorStats()])),
     longestRoadHolder: null, largestArmyHolder: null,
     log: [`Ván chơi bắt đầu với ${n} người chơi. ${players[0].name} đặt nhà đầu tiên.`],
   };
@@ -324,6 +341,18 @@ export function describeHand(h: Partial<ResourceHand>): string {
 }
 function addLog(s: GameState, msg: string) {
   s.log = [...s.log.slice(-199), msg];
+}
+
+/** Bộ đếm hành vi của một người chơi; ván cũ thiếu trường thì coi như toàn 0. */
+export function behaviorStatsOf(s: GameState, pid: string): PlayerBehaviorStats {
+  return { ...emptyBehaviorStats(), ...(s.behaviorStats?.[pid] ?? {}) };
+}
+function bumpBehavior(
+  s: GameState, pid: string, key: keyof PlayerBehaviorStats, amount = 1,
+) {
+  if (!s.behaviorStats) s.behaviorStats = {};
+  if (!s.behaviorStats[pid]) s.behaviorStats[pid] = emptyBehaviorStats();
+  s.behaviorStats[pid][key] += amount;
 }
 
 export function neighborVertices(board: Board, vid: number): number[] {
@@ -492,6 +521,7 @@ export function placeSetupSettlement(state: GameState, vid: number): GameState {
     throw new Error("Vị trí không hợp lệ (phải trống và cách nhà khác ít nhất 2 cạnh).");
   }
   s.buildings[vid] = { playerId: p.id, type: "settlement" };
+  bumpBehavior(s, p.id, "settlementsBuilt");
   s.lastSetupVertex = vid;
   s.setupPhase = "road";
   addLog(s, `${p.name} đặt một ngôi nhà.`);
@@ -505,7 +535,10 @@ export function placeSetupSettlement(state: GameState, vid: number): GameState {
         gained[hex.terrain] = (gained[hex.terrain] ?? 0) + 1;
       }
     }
-    if (handTotal(gained)) addLog(s, `${p.name} nhận tài nguyên khởi đầu: ${describeHand(gained)}.`);
+    if (handTotal(gained)) {
+      bumpBehavior(s, p.id, "harvested", handTotal(gained));
+      addLog(s, `${p.name} nhận tài nguyên khởi đầu: ${describeHand(gained)}.`);
+    }
   }
   return s;
 }
@@ -524,6 +557,7 @@ export function placeSetupRoad(state: GameState, edgeId: number): GameState {
     throw new Error("Đường phải nối với ngôi nhà vừa đặt.");
   }
   s.roads[edgeId] = p.id;
+  bumpBehavior(s, p.id, "roadsBuilt");
   addLog(s, `${p.name} đặt một đoạn đường.`);
   s.setupStep += 1;
   s.setupPhase = "settlement";
@@ -575,6 +609,7 @@ export function produceResources(s: GameState, sum: number): void {
       const paid = Math.min(amount, stock);
       if (paid <= 0) continue;
       playerById(s, pid).resources[resource] += paid;
+      bumpBehavior(s, pid, "harvested", paid);
       addLog(s, `${playerById(s, pid).name} thu hoạch ${paid} ${RESOURCE_LABEL[resource]}.`);
     }
   }
@@ -687,6 +722,7 @@ export function stealFrom(state: GameState, targetId: string, rng: () => number 
   const stolen = pool[Math.floor(rng() * pool.length)];
   target.resources[stolen] -= 1;
   p.resources[stolen] += 1;
+  bumpBehavior(s, p.id, "steals");
   s.lastSteal = { id: (s.lastSteal?.id ?? 0) + 1, byId: p.id, fromId: target.id, resource: stolen };
   addLog(s, `${p.name} lấy 1 thẻ tài nguyên từ ${target.name}.`);
   s.stealCandidates = [];
@@ -714,6 +750,7 @@ export function buildRoad(state: GameState, edgeId: number): GameState {
     pay(p, COSTS.road);
   }
   s.roads[edgeId] = p.id;
+  bumpBehavior(s, p.id, "roadsBuilt");
   addLog(s, `${p.name} xây một đoạn đường.`);
   refreshAwards(s);
   checkWin(s);
@@ -734,6 +771,7 @@ export function buildSettlement(state: GameState, vid: number): GameState {
   }
   pay(p, COSTS.settlement);
   s.buildings[vid] = { playerId: p.id, type: "settlement" };
+  bumpBehavior(s, p.id, "settlementsBuilt");
   addLog(s, `${p.name} xây một ngôi nhà mới (+1 điểm).`);
   refreshAwards(s);
   checkWin(s);
@@ -751,6 +789,7 @@ export function buildCity(state: GameState, vid: number): GameState {
   if (!canAfford(p, COSTS.city)) throw new Error("Không đủ tài nguyên nâng cấp (2 Lúa mì + 3 Quặng).");
   pay(p, COSTS.city);
   s.buildings[vid] = { playerId: p.id, type: "city" };
+  bumpBehavior(s, p.id, "citiesBuilt");
   addLog(s, `${p.name} nâng cấp một ngôi nhà thành thành phố (+1 điểm).`);
   checkWin(s);
   return s;
@@ -768,6 +807,7 @@ export function buyDevCard(state: GameState): GameState {
   pay(p, COSTS.devCard);
   const card = s.devDeck.pop()!;
   p.devCards.push({ type: card, boughtTurn: s.turnNumber });
+  bumpBehavior(s, p.id, "devCardsBought");
   addLog(s, `${p.name} mua một thẻ phát triển.`);
   checkWin(s);
   return s;
@@ -841,6 +881,7 @@ export function bankTrade(state: GameState, give: Resource, get: Resource): Game
   }
   p.resources[give] -= ratio;
   p.resources[get] += 1;
+  bumpBehavior(s, p.id, "trades");
   addLog(s, `${p.name} đổi ${ratio} ${RESOURCE_LABEL[give]} lấy 1 ${RESOURCE_LABEL[get]} với ngân hàng.`);
   return s;
 }
@@ -884,6 +925,8 @@ export function respondTrade(state: GameState, responderId: string, accept: bool
     from.resources[r] += offer.get[r] ?? 0;
     to.resources[r] += offer.give[r] ?? 0;
   }
+  bumpBehavior(s, from.id, "trades");
+  bumpBehavior(s, to.id, "trades");
   addLog(s, `🤝 ${from.name} và ${to.name} đã giao dịch thành công.`);
   s.tradeOffer = null;
   return s;

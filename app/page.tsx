@@ -15,8 +15,13 @@ import {
   validSettlementSpots, validRoadSpots, validCitySpots, validSetupRoadSpots,
   placeSetupSettlement, placeSetupRoad, rollDice, discardCards, moveRobber, stealFrom,
   buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard, bankTrade,
-  createTradeOffer, respondTrade, cancelTrade, endTurn, setPaused,
+  createTradeOffer, respondTrade, cancelTrade, endTurn, setPaused, behaviorStatsOf,
 } from "@/lib/game";
+import { chooseWinnerHonor, winnerScoreStory } from "@/lib/honors";
+import {
+  emptyPlayerStats, parsePlayerStats, recordFinishedGame, summarizeFinishedGame,
+  type PlayerStats,
+} from "@/lib/playerStats";
 import { aiStep, aiAcceptsTrade, aiPendingDiscard } from "@/lib/ai";
 import type { Room } from "@/lib/rooms";
 
@@ -39,16 +44,24 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: "Dễ", medium: "Trung bình", hard: "Khó",
 };
 
+type AiSpeed = "slow" | "normal" | "fast" | "veryFast";
+const AI_SPEEDS: { id: AiSpeed; label: string; icon: string; delay: number }[] = [
+  { id: "slow", label: "Chậm", icon: "🐢", delay: 1800 },
+  { id: "normal", label: "Thường", icon: "🚶", delay: 900 },
+  { id: "fast", label: "Nhanh", icon: "🐇", delay: 350 },
+  { id: "veryFast", label: "Rất nhanh", icon: "⚡", delay: 120 },
+];
+
 type Screen = "home" | "ai-setup" | "lobby" | "game" | "claim-seat";
 type Selection = "road" | "settlement" | "city" | null;
 type Modal = "rules" | "bank" | "trade" | "devYear" | "devMonopoly" | "save" | null;
 
-function ModalBox({ title, onClose, children }: {
-  title: string; onClose?: () => void; children: React.ReactNode;
+function ModalBox({ title, onClose, children, wide = false }: {
+  title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean;
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center">
-      <div className="card max-h-[92vh] w-full max-w-lg overflow-y-auto bg-[#0d3550] p-5">
+      <div className={`card max-h-[92vh] w-full overflow-y-auto bg-[#0d3550] p-5 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-extrabold">{title}</h2>
           {onClose && (
@@ -167,6 +180,8 @@ export default function Home() {
   const [hasSavedGame, setHasSavedGame] = useState(false);
   const [winnerDismissed, setWinnerDismissed] = useState(false);
   const [tick, setTick] = useState(0);
+  const [playerStats, setPlayerStats] = useState<PlayerStats>(emptyPlayerStats);
+  const [aiSpeed, setAiSpeed] = useState<AiSpeed>("normal");
 
   const [discardSel, setDiscardSel] = useState<ResourceHand>(emptyHand());
   const [bankGive, setBankGive] = useState<Resource>("wood");
@@ -203,6 +218,9 @@ export default function Home() {
         setColor(profile.color ?? COLORS[0].value);
       }
       setHasSavedGame(Boolean(localStorage.getItem("catan-ai-game")));
+      setPlayerStats(parsePlayerStats(localStorage.getItem("catan-stats")));
+      const savedSpeed = localStorage.getItem("catan-ai-speed");
+      if (AI_SPEEDS.some((s) => s.id === savedSpeed)) setAiSpeed(savedSpeed as AiSpeed);
       const params = new URLSearchParams(window.location.search);
       const code = params.get("room");
       if (code) setJoinCode(code.toUpperCase());
@@ -221,6 +239,10 @@ export default function Home() {
       localStorage.setItem("catan-profile", JSON.stringify({ name, avatar, color }));
     } catch { /* bỏ qua */ }
   }, [name, avatar, color]);
+
+  useEffect(() => {
+    try { localStorage.setItem("catan-ai-speed", aiSpeed); } catch { /* bỏ qua */ }
+  }, [aiSpeed]);
 
   const api = useCallback(async (url: string, body?: unknown) => {
     const res = await fetch(url, {
@@ -351,9 +373,31 @@ export default function Home() {
       } catch (e) {
         showError(e);
       }
-    }, 900);
+    }, AI_SPEEDS.find((s) => s.id === aiSpeed)?.delay ?? 900);
     return () => window.clearTimeout(timer);
-  }, [game, screen, mode, isHost, tick, applyState]);
+  }, [game, screen, mode, isHost, tick, applyState, aiSpeed]);
+
+  // Ghi thống kê mỗi ván kết thúc đúng một lần (chống trùng bằng dấu vân tay ván).
+  useEffect(() => {
+    if (!game || game.phase !== "gameover" || !game.winnerId) return;
+    const summary = summarizeFinishedGame(game, myId);
+    if (!summary) return;
+    setPlayerStats((prev) => {
+      const next = recordFinishedGame(prev, summary);
+      if (next !== prev) {
+        try { localStorage.setItem("catan-stats", JSON.stringify(next)); } catch { /* bỏ qua */ }
+      }
+      return next;
+    });
+  }, [game, myId]);
+
+  function clearPlayerStats() {
+    if (!window.confirm("Xóa toàn bộ thống kê của bạn trên trình duyệt này?")) return;
+    const empty = emptyPlayerStats();
+    setPlayerStats(empty);
+    try { localStorage.setItem("catan-stats", JSON.stringify(empty)); } catch { /* bỏ qua */ }
+    showNotice("Đã xóa thống kê.");
+  }
 
   // ---------- Các luồng bắt đầu ----------
   const displayName = name.trim() || "Người chơi";
@@ -763,6 +807,50 @@ export default function Home() {
           )}
         </div>
 
+        <section className="card mt-4 p-5" aria-label="Thống kê của bạn">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="flex-1 text-xl font-extrabold">📊 Thống kê của bạn</h2>
+            {playerStats.games > 0 && (
+              <button
+                className="rounded-lg bg-white/10 px-3 py-1.5 text-sm font-bold ring-1 ring-white/25 hover:bg-rose-500/40"
+                onClick={clearPlayerStats}
+              >
+                🗑 Xóa thống kê
+              </button>
+            )}
+          </div>
+          {playerStats.games === 0 ? (
+            <p className="mt-2 font-semibold text-slate-300">
+              Chưa có ván hoàn thành nào được ghi nhận trên trình duyệt này.
+              Hãy chơi ván đầu tiên — thắng thua, điểm số và danh hiệu của bạn sẽ hiện tại đây! 🎲
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+                {[
+                  ["🎲", String(playerStats.games), "Ván đã hoàn thành"],
+                  ["🏆", String(playerStats.wins), "Ván thắng"],
+                  ["📈", `${Math.round((playerStats.wins / playerStats.games) * 100)}%`, "Tỷ lệ thắng"],
+                  ["⭐", (playerStats.totalScore / playerStats.games).toFixed(1), "Điểm trung bình"],
+                  ["⚡", playerStats.fastestWinTurns !== null ? `${playerStats.fastestWinTurns} lượt` : "—", "Thắng nhanh nhất"],
+                  ["🛤️", String(playerStats.longestRoadTitles), "Lần giữ Đường dài nhất"],
+                  ["⚔️", String(playerStats.largestArmyTitles), "Lần giữ Đội quân lớn nhất"],
+                  ["🛡️", String(playerStats.knightsPlayed), "Hiệp sĩ đã chơi"],
+                ].map(([icon, value, label]) => (
+                  <div key={label} className="rounded-2xl bg-white/10 px-3 py-4 ring-1 ring-white/15">
+                    <div className="text-2xl">{icon}</div>
+                    <div className="mt-1 text-2xl font-black text-amber-300">{value}</div>
+                    <div className="mt-0.5 text-xs font-bold text-slate-300">{label}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-xs font-semibold text-slate-400">
+                Thống kê lưu trên trình duyệt này, tính cả ván chơi với máy và ván trực tuyến đã hoàn thành.
+              </p>
+            </>
+          )}
+        </section>
+
         <div className="card mt-4 flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label className="label" htmlFor="join-code">Tham gia phòng bằng mã phòng</label>
@@ -1092,6 +1180,28 @@ export default function Home() {
           <span key={`${game.turnNumber}-${game.dice.join("-")}`} className="dice-pop text-4xl leading-none" aria-label={`Xúc xắc ${game.dice[0]} và ${game.dice[1]}`}>
             {DICE_FACES[game.dice[0] - 1]}{DICE_FACES[game.dice[1] - 1]}
           </span>
+        )}
+        {game.players.some((p) => p.isAI) && (mode === "ai" || isHost) && (
+          <div
+            className="flex items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/25"
+            role="group"
+            aria-label="Tốc độ máy chơi"
+          >
+            <span className="px-2 text-sm font-extrabold text-slate-200">
+              {aiSpeed === "slow" ? "🐢" : "🐇"} Tốc độ máy:
+            </span>
+            {AI_SPEEDS.map((speed) => (
+              <button
+                key={speed.id}
+                onClick={() => setAiSpeed(speed.id)}
+                aria-pressed={aiSpeed === speed.id}
+                title={`Máy chơi ${speed.label.toLowerCase()} (nghỉ ${speed.delay}ms giữa các bước)`}
+                className={`rounded-full px-2.5 py-1 text-sm font-extrabold transition ${aiSpeed === speed.id ? "bg-amber-400 text-amber-950" : "text-slate-200 hover:bg-white/20"}`}
+              >
+                {speed.icon} {speed.label}
+              </button>
+            ))}
+          </div>
         )}
         {canPauseOrSave && !game.paused && game.phase !== "gameover" && (
           <>
@@ -1570,48 +1680,116 @@ export default function Home() {
         </ModalBox>
       )}
 
-      {game.phase === "gameover" && game.winnerId && !winnerDismissed && (
-        <ModalBox title={game.winnerId === myId ? "🏆 Bạn đã chiến thắng!" : "🏁 Ván chơi kết thúc"}>
-          <p className="text-center text-lg font-bold">
-            <Avatar avatar={playerById(game, game.winnerId).avatar} label={`Ảnh đại diện của ${playerById(game, game.winnerId).name}`} className="mr-1 inline-block h-10 w-10 align-middle" />
-            {playerById(game, game.winnerId).name} đạt {scoreOf(game, game.winnerId).total} điểm
-            và trở thành bá chủ vùng đất mới!
-          </p>
-          <ul className="mt-4 space-y-2">
-            {[...game.players]
-              .sort((a, b) => scoreOf(game, b.id).total - scoreOf(game, a.id).total)
-              .map((p) => {
-                const sc = scoreOf(game, p.id);
-                return (
-                  <li key={p.id} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-2.5">
-                    <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="h-9 w-9" />
-                    <span className="h-4 w-4 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
-                    <span className="flex-1 font-bold">{p.name}{p.id === myId ? " (bạn)" : ""}</span>
-                    <span className="text-sm font-semibold text-slate-300">
-                      🏠{sc.settlements} 🏰{sc.cities}
-                      {sc.hasLongestRoad ? " 🛤️" : ""}{sc.hasLargestArmy ? " ⚔️" : ""}
-                      {sc.victoryCards ? ` 🃏${sc.victoryCards}` : ""}
-                    </span>
-                    <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">{sc.total}⭐</span>
-                  </li>
-                );
-              })}
-          </ul>
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <button className="btn-secondary !py-3" onClick={() => setWinnerDismissed(true)}>
-              Xem bàn cờ
-            </button>
-            <button className="btn-primary !py-3" onClick={playAgain}>
-              🎲 Chơi ván mới
-            </button>
-          </div>
-          {mode === "online" && !isHost && (
-            <p className="mt-3 text-center font-semibold text-slate-300">
-              Chủ phòng sẽ bắt đầu ván mới cho cả phòng.
+      {game.phase === "gameover" && game.winnerId && !winnerDismissed && (() => {
+        const winner = playerById(game, game.winnerId);
+        const winnerScore = scoreOf(game, winner.id);
+        const honor = chooseWinnerHonor({
+          score: winnerScore,
+          behavior: behaviorStatsOf(game, winner.id),
+          totalRoads: countRoads(game, winner.id),
+        });
+        const ranking = [...game.players].sort(
+          (a, b) => scoreOf(game, b.id).total - scoreOf(game, a.id).total,
+        );
+        return (
+          <ModalBox
+            wide
+            title={game.winnerId === myId ? "🏆 Bạn đã chiến thắng!" : "🏁 Ván chơi kết thúc"}
+          >
+            <div className="rounded-3xl bg-gradient-to-br from-amber-400/30 via-yellow-500/15 to-transparent p-5 text-center ring-1 ring-amber-300/50">
+              <Avatar
+                avatar={winner.avatar}
+                label={`Ảnh đại diện của ${winner.name}`}
+                className="mx-auto h-16 w-16"
+              />
+              <p className="mt-2 text-xl font-black">
+                {winner.name}{winner.id === myId ? " (bạn)" : ""} đạt {winnerScore.total} điểm
+              </p>
+              <p className="mt-2 text-3xl font-black text-amber-300">{honor.title}</p>
+              <p className="mx-auto mt-2 max-w-xl font-semibold leading-relaxed text-slate-100">
+                {honor.description}
+              </p>
+              <p className="mt-2 text-sm font-bold text-slate-300">
+                {winnerScoreStory(winnerScore)} Ván kéo dài {game.turnNumber} lượt.
+              </p>
+            </div>
+
+            <h3 className="mb-2 mt-5 font-extrabold">📋 Tổng quan ván chơi</h3>
+            <div className="overflow-x-auto rounded-2xl ring-1 ring-white/15">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="bg-white/10 text-slate-200">
+                  <tr>
+                    {["Hạng", "Người chơi", "Điểm", "Nhà / Thành phố", "Đường dài nhất", "Hiệp sĩ", "Thẻ còn cầm", "Thu hoạch", "Giao dịch", "Cướp thẻ", "Thẻ đã mua", "Đã xây"].map((h) => (
+                      <th key={h} className="whitespace-nowrap px-3 py-2 font-extrabold">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranking.map((player, index) => {
+                    const sc = scoreOf(game, player.id);
+                    const behavior = behaviorStatsOf(game, player.id);
+                    return (
+                      <tr
+                        key={player.id}
+                        className={player.id === winner.id ? "bg-amber-400/20 font-bold" : "bg-white/5"}
+                      >
+                        <td className="px-3 py-2.5 font-black">
+                          {index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : `${index + 1}`}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <span className="flex items-center gap-2">
+                            <Avatar avatar={player.avatar} label={`Ảnh đại diện của ${player.name}`} className="h-8 w-8" />
+                            <span className="h-3.5 w-3.5 rounded-full ring-2 ring-white/70" style={{ background: player.color }} />
+                            <span className="font-extrabold">
+                              {player.name}{player.id === myId ? " (bạn)" : ""}{player.isAI ? " (máy)" : ""}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">{sc.total}⭐</span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">🏠 {sc.settlements} · 🏰 {sc.cities}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          🛤️ {sc.longestRoadLength}{sc.hasLongestRoad ? " 👑" : ""}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          ⚔️ {sc.knights}{sc.hasLargestArmy ? " 👑" : ""}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">🃏 {player.devCards.length}</td>
+                        <td className="px-3 py-2.5">🌾 {behavior.harvested}</td>
+                        <td className="px-3 py-2.5">🤝 {behavior.trades}</td>
+                        <td className="px-3 py-2.5">🦹 {behavior.steals}</td>
+                        <td className="px-3 py-2.5">🎴 {behavior.devCardsBought}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          🛤️{behavior.roadsBuilt} 🏠{behavior.settlementsBuilt} 🏰{behavior.citiesBuilt}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs font-semibold text-slate-400">
+              👑 là người đang giữ danh hiệu Đường dài nhất / Đội quân lớn nhất.
+              Ván cũ hoặc mã lưu cũ có thể thiếu một phần bộ đếm hành vi.
             </p>
-          )}
-        </ModalBox>
-      )}
+
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button className="btn-secondary !py-3" onClick={() => setWinnerDismissed(true)}>
+                Xem bàn cờ
+              </button>
+              <button className="btn-primary !py-3" onClick={playAgain}>
+                🎲 Chơi ván mới
+              </button>
+            </div>
+            {mode === "online" && !isHost && (
+              <p className="mt-3 text-center font-semibold text-slate-300">
+                Chủ phòng sẽ bắt đầu ván mới cho cả phòng.
+              </p>
+            )}
+          </ModalBox>
+        );
+      })()}
     </main>
   );
 }

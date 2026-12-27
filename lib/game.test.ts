@@ -5,7 +5,7 @@ import {
   rollDice, buildRoad, buildSettlement, buildCity, buyDevCard, playDevCard,
   bankTrade, bankRatio, scoreOf, longestRoadLength, autoDiscard, moveRobber,
   stealFrom, createTradeOffer, respondTrade, endTurn, GameState, PlayerConfig,
-  countBuildings, totalCards, setPaused,
+  countBuildings, totalCards, setPaused, behaviorStatsOf,
 } from "./game";
 import { aiStep } from "./ai";
 
@@ -412,5 +412,35 @@ describe("tạm dừng ván", () => {
     expect(resumed.pausedByName).toBeUndefined();
     expect(resumed.phase).toBe(s.phase);
     expect(resumed.currentPlayer).toBe(s.currentPlayer);
+  });
+});
+
+describe("bộ đếm hành vi cuối ván", () => {
+  it("đếm xây dựng, thu hoạch, giao dịch, mua thẻ và cướp thẻ", () => {
+    let s = setupDone(23);
+    expect(behaviorStatsOf(s, "p0")).toMatchObject({
+      settlementsBuilt: 2,
+      roadsBuilt: 2,
+    });
+    expect(behaviorStatsOf(s, "p0").harvested).toBeGreaterThan(0);
+
+    s = rollDice(s, [2, 3]);
+    s.players[0].resources = { wood: 8, brick: 0, sheep: 1, wheat: 1, ore: 1 };
+    s = bankTrade(s, "wood", "brick");
+    s = buyDevCard(s);
+    expect(behaviorStatsOf(s, "p0").trades).toBe(1);
+    expect(behaviorStatsOf(s, "p0").devCardsBought).toBe(1);
+
+    // Ván cũ thiếu bộ đếm vẫn đọc được và tự khởi tạo khi có hành động mới.
+    const old = { ...s, behaviorStats: undefined };
+    expect(behaviorStatsOf(old, "p0").trades).toBe(0);
+    const revived = bankTrade(
+      { ...old, players: old.players.map((p, i) => i === 0
+        ? { ...p, resources: { wood: 4, brick: 0, sheep: 0, wheat: 0, ore: 0 } }
+        : p) },
+      "wood",
+      "ore",
+    );
+    expect(behaviorStatsOf(revived, "p0").trades).toBe(1);
   });
 });
