@@ -73,8 +73,8 @@ function embedUrl(track: Track): string {
     params.set("list", track.youtubeId);
     return `https://www.youtube-nocookie.com/embed/videoseries?${params.toString()}`;
   }
-  params.set("loop", "1");
-  params.set("playlist", track.youtubeId); // cần cho tính năng lặp một video
+  // Không lặp sẵn ở trình phát: khi hết bài, ứng dụng tự chuyển bài kế tiếp
+  // (hoặc phát lại nếu người dùng chọn chế độ lặp một bài).
   return `https://www.youtube-nocookie.com/embed/${track.youtubeId}?${params.toString()}`;
 }
 
@@ -92,7 +92,11 @@ export default function MusicPlayer() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
+  const [repeatOne, setRepeatOne] = useState(false);
+  const [queue, setQueue] = useState<Track[]>([]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const stateRef = useRef({ current, queue, repeatOne, customTracks });
+  stateRef.current = { current, queue, repeatOne, customTracks };
 
   // Tìm nhạc trực tiếp (debounce 450ms, hủy yêu cầu cũ)
   useEffect(() => {
@@ -133,9 +137,10 @@ export default function MusicPlayer() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { tracks?: Track[]; volume?: number };
+        const saved = JSON.parse(raw) as { tracks?: Track[]; volume?: number; repeatOne?: boolean };
         if (Array.isArray(saved.tracks)) setCustomTracks(saved.tracks);
         if (typeof saved.volume === "number") setVolume(saved.volume);
+        if (typeof saved.repeatOne === "boolean") setRepeatOne(saved.repeatOne);
       }
     } catch {
       /* bỏ qua dữ liệu hỏng */
@@ -144,11 +149,11 @@ export default function MusicPlayer() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ tracks: customTracks, volume }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ tracks: customTracks, volume, repeatOne }));
     } catch {
       /* bỏ qua */
     }
-  }, [customTracks, volume]);
+  }, [customTracks, volume, repeatOne]);
 
   function command(func: string, args: unknown[] = []) {
     iframeRef.current?.contentWindow?.postMessage(
@@ -163,11 +168,46 @@ export default function MusicPlayer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [volume, current]);
 
-  function playTrack(track: Track) {
+  function playTrack(track: Track, nextQueue?: Track[]) {
+    if (nextQueue) setQueue(nextQueue);
     setCurrent(track);
     setPlaying(true);
     setError("");
   }
+
+  function stepTrack(direction: 1 | -1) {
+    const { current: cur, queue: q, customTracks: custom } = stateRef.current;
+    if (!cur) return;
+    const list = q.length > 1 && q.some((track) => track.id === cur.id)
+      ? q
+      : [...PRESETS, ...custom];
+    const idx = list.findIndex((track) => track.id === cur.id);
+    const next = list[(idx + direction + list.length) % list.length];
+    if (next) playTrack(next, list);
+  }
+
+  // Nghe sự kiện hết bài từ trình phát YouTube để tự chuyển bài kế tiếp.
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== "https://www.youtube-nocookie.com") return;
+      let data: { event?: string; info?: number } | null = null;
+      try {
+        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      if (data?.event !== "onStateChange" || data.info !== 0) return; // 0 = đã phát hết
+      if (stateRef.current.repeatOne) {
+        command("seekTo", [0, true]);
+        command("playVideo");
+      } else {
+        stepTrack(1);
+      }
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function togglePlay() {
     if (!current) {
@@ -202,12 +242,21 @@ export default function MusicPlayer() {
   }
 
   function playSearchResult(result: SearchResult) {
-    playTrack({
-      id: `search-${result.videoId}`,
-      title: result.title,
-      kind: "video",
-      youtubeId: result.videoId,
-    });
+    const searchQueue: Track[] = searchResults.map((r) => ({
+      id: `search-${r.videoId}`,
+      title: r.title,
+      kind: "video" as const,
+      youtubeId: r.videoId,
+    }));
+    playTrack(
+      searchQueue.find((track) => track.youtubeId === result.videoId) ?? {
+        id: `search-${result.videoId}`,
+        title: result.title,
+        kind: "video",
+        youtubeId: result.videoId,
+      },
+      searchQueue,
+    );
   }
 
   function saveSearchResult(result: SearchResult) {
@@ -249,6 +298,10 @@ export default function MusicPlayer() {
           allow="autoplay; encrypted-media"
           className="pointer-events-none absolute h-px w-px opacity-0"
           onLoad={() => {
+            iframeRef.current?.contentWindow?.postMessage(
+              JSON.stringify({ event: "listening", id: "catan-music", channel: "widget" }),
+              "https://www.youtube-nocookie.com",
+            );
             command("setVolume", [volume]);
             if (playing) command("playVideo");
           }}
@@ -281,19 +334,36 @@ export default function MusicPlayer() {
             </button>
             <button
               className="rounded-xl bg-white/10 px-3 py-2 font-bold hover:bg-white/20 disabled:opacity-40"
-              disabled={!current || current.kind !== "playlist"}
-              onClick={() => command("previousVideo")}
-              title="Bài trước (chỉ với danh sách phát)"
+              disabled={!current}
+              onClick={() => current?.kind === "playlist" ? command("previousVideo") : stepTrack(-1)}
+              title="Bài trước"
             >
               ⏮
             </button>
             <button
               className="rounded-xl bg-white/10 px-3 py-2 font-bold hover:bg-white/20 disabled:opacity-40"
-              disabled={!current || current.kind !== "playlist"}
-              onClick={() => command("nextVideo")}
-              title="Bài tiếp theo (chỉ với danh sách phát)"
+              disabled={!current}
+              onClick={() => current?.kind === "playlist" ? command("nextVideo") : stepTrack(1)}
+              title="Bài tiếp theo"
             >
               ⏭
+            </button>
+          </div>
+
+          <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1" role="group" aria-label="Chế độ phát nhạc">
+            <button
+              className={`rounded-lg px-2 py-1.5 text-sm font-extrabold ${!repeatOne ? "bg-amber-500 text-slate-900" : "text-slate-300 hover:bg-white/10"}`}
+              onClick={() => setRepeatOne(false)}
+              aria-pressed={!repeatOne}
+            >
+              ⏭ Tự chuyển bài
+            </button>
+            <button
+              className={`rounded-lg px-2 py-1.5 text-sm font-extrabold ${repeatOne ? "bg-amber-500 text-slate-900" : "text-slate-300 hover:bg-white/10"}`}
+              onClick={() => setRepeatOne(true)}
+              aria-pressed={repeatOne}
+            >
+              🔂 Lặp một bài
             </button>
           </div>
 
