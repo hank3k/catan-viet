@@ -91,6 +91,8 @@ export interface GameState {
   robberHexId: number;
   robberReturnPhase: "roll" | "main";
   stealCandidates: string[];
+  /** Lần cướp thẻ gần nhất (để hiện popup cho hai người liên quan; tùy chọn cho ván cũ). */
+  lastSteal?: { id: number; byId: string; fromId: string; resource: Resource } | null;
   pendingDiscards: Record<string, number>;
   devDeck: DevCardType[];
   devPlayedThisTurn: boolean;
@@ -287,7 +289,7 @@ export function createGame(configs: PlayerConfig[], seed?: number): GameState {
     currentPlayer: 0, phase: "setup",
     setupOrder, setupStep: 0, setupPhase: "settlement", lastSetupVertex: null,
     dice: null, diceRollId: 0, robberHexId: desert.id, robberReturnPhase: "main",
-    stealCandidates: [], pendingDiscards: {},
+    stealCandidates: [], lastSteal: null, pendingDiscards: {},
     devDeck: createDevDeck(rng), devPlayedThisTurn: false, freeRoads: 0,
     tradeOffer: null, turnNumber: 1, winnerId: null,
     longestRoadHolder: null, largestArmyHolder: null,
@@ -682,6 +684,7 @@ export function stealFrom(state: GameState, targetId: string, rng: () => number 
   const stolen = pool[Math.floor(rng() * pool.length)];
   target.resources[stolen] -= 1;
   p.resources[stolen] += 1;
+  s.lastSteal = { id: (s.lastSteal?.id ?? 0) + 1, byId: p.id, fromId: target.id, resource: stolen };
   addLog(s, `${p.name} lấy 1 thẻ tài nguyên từ ${target.name}.`);
   s.stealCandidates = [];
   s.phase = s.robberReturnPhase;

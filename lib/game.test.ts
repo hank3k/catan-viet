@@ -158,6 +158,9 @@ describe("sản xuất và kẻ cướp", () => {
     expect(totalCards(s.players[0])).toBe(p0Before + 1);
     expect(totalCards(s.players[1])).toBe(p1Before - 1);
     expect(s.phase).toBe("main");
+    expect(s.lastSteal?.byId).toBe("p0");
+    expect(s.lastSteal?.fromId).toBe("p1");
+    expect(RESOURCES).toContain(s.lastSteal?.resource);
   });
 });
 
