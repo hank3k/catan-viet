@@ -26,6 +26,16 @@ const PRESETS: Track[] = [
 
 const STORAGE_KEY = "catan-viet-nhac-nen";
 
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  return `${h > 0 ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`;
+}
+
 /** Phân tích link YouTube (video hoặc danh sách phát) người dùng dán vào. */
 export function parseYouTubeLink(input: string): { kind: "video" | "playlist"; youtubeId: string } | null {
   const text = input.trim();
@@ -93,6 +103,9 @@ export default function MusicPlayer() {
   const [searchError, setSearchError] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
   const [repeatOne, setRepeatOne] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [seekPreview, setSeekPreview] = useState<number | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stateRef = useRef({ current, queue, repeatOne, customTracks });
@@ -157,7 +170,7 @@ export default function MusicPlayer() {
 
   function command(func: string, args: unknown[] = []) {
     iframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func, args }),
+      JSON.stringify({ event: "command", func, args, id: "catan-music", channel: "widget" }),
       "https://www.youtube-nocookie.com",
     );
   }
@@ -170,6 +183,9 @@ export default function MusicPlayer() {
 
   function playTrack(track: Track, nextQueue?: Track[]) {
     if (nextQueue) setQueue(nextQueue);
+    setProgress(0);
+    setDuration(0);
+    setSeekPreview(null);
     setCurrent(track);
     setPlaying(true);
     setError("");
@@ -190,10 +206,20 @@ export default function MusicPlayer() {
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (event.origin !== "https://www.youtube-nocookie.com") return;
-      let data: { event?: string; info?: number } | null = null;
+      let data: {
+        event?: string;
+        info?: number | { currentTime?: number; duration?: number; playerState?: number };
+      } | null = null;
       try {
         data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
       } catch {
+        return;
+      }
+      if (data?.event === "infoDelivery" && data.info && typeof data.info === "object") {
+        if (typeof data.info.currentTime === "number") setProgress(data.info.currentTime);
+        if (typeof data.info.duration === "number" && data.info.duration > 0) {
+          setDuration(data.info.duration);
+        }
         return;
       }
       if (data?.event !== "onStateChange" || data.info !== 0) return; // 0 = đã phát hết
@@ -208,6 +234,26 @@ export default function MusicPlayer() {
     return () => window.removeEventListener("message", onMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!current) return;
+    const timer = window.setInterval(() => {
+      command("getCurrentTime");
+      command("getDuration");
+    }, 500);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
+
+  function seekTo(seconds: number) {
+    command("seekTo", [seconds, true]);
+    setProgress(seconds);
+    setSeekPreview(null);
+    if (!playing) {
+      command("playVideo");
+      setPlaying(true);
+    }
+  }
 
   function togglePlay() {
     if (!current) {
@@ -333,7 +379,7 @@ export default function MusicPlayer() {
               {playing ? "⏸ Tạm dừng" : "▶ Phát"}
             </button>
             <button
-              className="rounded-xl bg-white/10 px-3 py-2 font-bold hover:bg-white/20 disabled:opacity-40"
+              className="rounded-xl bg-white/20 px-4 py-2 text-lg font-bold text-white ring-1 ring-white/25 hover:bg-amber-500 hover:text-slate-900 disabled:opacity-40"
               disabled={!current}
               onClick={() => current?.kind === "playlist" ? command("previousVideo") : stepTrack(-1)}
               title="Bài trước"
@@ -341,13 +387,33 @@ export default function MusicPlayer() {
               ⏮
             </button>
             <button
-              className="rounded-xl bg-white/10 px-3 py-2 font-bold hover:bg-white/20 disabled:opacity-40"
+              className="rounded-xl bg-white/20 px-4 py-2 text-lg font-bold text-white ring-1 ring-white/25 hover:bg-amber-500 hover:text-slate-900 disabled:opacity-40"
               disabled={!current}
               onClick={() => current?.kind === "playlist" ? command("nextVideo") : stepTrack(1)}
               title="Bài tiếp theo"
             >
               ⏭
             </button>
+          </div>
+
+          <div className="mb-3">
+            <input
+              type="range"
+              min={0}
+              max={duration > 0 ? Math.floor(duration) : 0}
+              step={1}
+              value={Math.min(seekPreview ?? progress, duration > 0 ? duration : 0)}
+              disabled={!current || duration <= 0}
+              onChange={(e) => setSeekPreview(Number(e.target.value))}
+              onPointerUp={(e) => seekTo(Number((e.target as HTMLInputElement).value))}
+              onKeyUp={(e) => seekTo(Number((e.target as HTMLInputElement).value))}
+              className="w-full accent-amber-500 disabled:opacity-40"
+              aria-label="Thanh chạy nhạc, kéo để tua đến đoạn muốn nghe"
+            />
+            <div className="flex justify-between text-xs font-bold text-slate-300">
+              <span>{formatTime(seekPreview ?? progress)}</span>
+              <span>{duration > 0 ? formatTime(duration) : "--:--"}</span>
+            </div>
           </div>
 
           <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1" role="group" aria-label="Chế độ phát nhạc">

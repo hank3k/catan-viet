@@ -33,8 +33,9 @@ export default function StealOverlay({ game, myId }: { game: GameState | null; m
     if (!game) return;
     const id = lastSteal?.id ?? 0;
     if (!seen.current || seen.current.key !== key) {
-      seen.current = { key, id };
-      return;
+      // Lần đầu quan sát: nếu ván vừa có một vụ cướp (ví dụ trạng thái đồng bộ
+      // về theo đợt hoặc mới tải lại trang), vẫn hiện popup một lần cho rõ.
+      seen.current = { key, id: Math.max(0, id - 1) };
     }
     if (id <= seen.current.id) return;
     seen.current = { key, id };
@@ -45,7 +46,7 @@ export default function StealOverlay({ game, myId }: { game: GameState | null; m
     setShown({ id, resource: lastSteal.resource, mine, otherName });
     const timer = window.setTimeout(() => {
       setShown((s) => (s && s.id === id ? null : s));
-    }, 2600);
+    }, 3200);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastSteal?.id, key, game !== null]);
