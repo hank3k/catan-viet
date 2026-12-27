@@ -392,10 +392,10 @@ export function createBoard(
  * Bản đồ mở rộng: đảo chính 30 ô đất (2 sa mạc), vòng biển bao quanh,
  * hai đảo nhỏ tách biệt bởi biển, mỗi đảo có 1 ô vàng.
  */
-export function createExpansionBoard(rng: () => number = Math.random): Board {
+/** Toàn bộ tọa độ ô của bản mở rộng theo đúng thứ tự: đảo chính, đảo nhỏ, biển. */
+export function expansionCoords(): { q: number; r: number }[] {
   const mainCoords = expansionMainCoords();
-  const islandSpecs = EXPANSION_ISLANDS.flat();
-  const islandCoords = islandSpecs.map(({ q, r }) => ({ q, r }));
+  const islandCoords = EXPANSION_ISLANDS.flat().map(({ q, r }) => ({ q, r }));
   const landKeys = new Set([...mainCoords, ...islandCoords].map((c) => `${c.q},${c.r}`));
   const seaKeySet = new Set<string>();
   for (const c of [...mainCoords, ...islandCoords]) {
@@ -410,7 +410,44 @@ export function createExpansionBoard(rng: () => number = Math.random): Board {
       return { q, r };
     })
     .sort((a, b) => a.r - b.r || a.q - b.q);
-  const coords = [...mainCoords, ...islandCoords, ...seaCoords];
+  return [...mainCoords, ...islandCoords, ...seaCoords];
+}
+
+/**
+ * Dựng lại bàn cờ từ dữ liệu gọn (địa hình + thẻ số từng ô, cảng ở giao điểm nào).
+ * Hình học đỉnh/cạnh suy ra hoàn toàn từ tọa độ ô nên mã lưu ván không cần
+ * chứa chúng — đây là phần giúp mã lưu ván ngắn lại nhiều lần.
+ */
+export function rebuildBoard(
+  mapMode: MapMode,
+  terrains: Terrain[],
+  numbers: (number | null)[],
+  ports: { vertexId: number; port: Port }[],
+): Board {
+  const coords = mapMode === "expansion" ? expansionCoords() : hexCoords();
+  if (terrains.length !== coords.length || numbers.length !== coords.length) {
+    throw new Error("Dữ liệu bàn cờ trong mã lưu ván không hợp lệ.");
+  }
+  const mainCount = mapMode === "expansion" ? expansionMainCoords().length : coords.length;
+  const islandCount = mapMode === "expansion" ? EXPANSION_ISLANDS.flat().length : 0;
+  const { centers, vertices, edges } = buildGeometry(coords);
+  const hexes: Hex[] = coords.map((c, i) => ({
+    id: i, q: c.q, r: c.r, x: centers[i].x, y: centers[i].y,
+    terrain: terrains[i], number: numbers[i],
+    region: i < mainCount ? "main" : i < mainCount + islandCount ? "island" : "sea",
+  }));
+  for (const { vertexId, port } of ports) {
+    if (!vertices[vertexId]) throw new Error("Dữ liệu cảng trong mã lưu ván không hợp lệ.");
+    vertices[vertexId].port = port;
+  }
+  return { hexes, vertices, edges };
+}
+
+export function createExpansionBoard(rng: () => number = Math.random): Board {
+  const mainCoords = expansionMainCoords();
+  const islandSpecs = EXPANSION_ISLANDS.flat();
+  const islandCoords = islandSpecs.map(({ q, r }) => ({ q, r }));
+  const coords = expansionCoords();
   const { centers, vertices, edges } = buildGeometry(coords);
 
   const main = assignTerrainAndNumbers(

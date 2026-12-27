@@ -250,8 +250,7 @@ export default function Home() {
   const [avatar, setAvatar] = useState(MEME_AVATARS[0].id);
   const [color, setColor] = useState(COLORS[0].value);
   const [joinCode, setJoinCode] = useState("");
-  const [homeMapMode, setHomeMapMode] = useState<MapMode>("standard");
-  const [aiMapMode, setAiMapMode] = useState<MapMode>("standard");
+  const [mapMode, setMapMode] = useState<MapMode>("standard");
   const [aiCount, setAiCount] = useState(4);
   const [aiDifficulty, setAiDifficulty] = useState<Difficulty>("medium");
   const [lobbyDifficulty, setLobbyDifficulty] = useState<Difficulty>("medium");
@@ -313,8 +312,7 @@ export default function Home() {
       if (AI_SPEEDS.some((s) => s.id === savedSpeed)) setAiSpeed(savedSpeed as AiSpeed);
       const savedMapMode = localStorage.getItem("catan-map-mode");
       if (savedMapMode === "standard" || savedMapMode === "expansion") {
-        setHomeMapMode(savedMapMode);
-        setAiMapMode(savedMapMode);
+        setMapMode(savedMapMode);
       }
       const params = new URLSearchParams(window.location.search);
       const code = params.get("room");
@@ -340,8 +338,7 @@ export default function Home() {
   }, [aiSpeed]);
 
   const chooseMapMode = useCallback((m: MapMode) => {
-    setHomeMapMode(m);
-    setAiMapMode(m);
+    setMapMode(m);
     try { localStorage.setItem("catan-map-mode", m); } catch { /* bỏ qua */ }
   }, []);
 
@@ -508,7 +505,7 @@ export default function Home() {
   async function createRoomFlow() {
     setBusy(true);
     try {
-      const data = await api("/api/rooms", { name: displayName, avatar, color, mapMode: homeMapMode });
+      const data = await api("/api/rooms", { name: displayName, avatar, color, mapMode: mapMode });
       enterRoom(data.room, data.playerId);
     } catch (e) { showError(e); } finally { setBusy(false); }
   }
@@ -568,7 +565,7 @@ export default function Home() {
     setMyId("human");
     setRoom(null);
     setRoomCode("");
-    const g = createGame(configs, undefined, aiMapMode);
+    const g = createGame(configs, undefined, mapMode);
     setGame(g);
     setSelection(null);
     setWinnerDismissed(false);
@@ -675,7 +672,7 @@ export default function Home() {
 
   async function restoreFromCode() {
     const code = saveCodeInput.trim();
-    if (!code) { showError(new Error("Hãy dán mã lưu ván bắt đầu bằng CATAN1.")); return; }
+    if (!code) { showError(new Error("Hãy dán mã lưu ván bắt đầu bằng CATAN2. (mã cũ CATAN1. vẫn dùng được).")); return; }
     setBusy(true);
     try {
       const data = await api("/api/save/restore", { code });
@@ -811,8 +808,8 @@ export default function Home() {
       { id: "a", name: "A", avatar: "meme-1", color: COLORS[0].value, isAI: true },
       { id: "b", name: "B", avatar: "meme-2", color: COLORS[1].value, isAI: true },
       { id: "c", name: "C", avatar: "meme-3", color: COLORS[2].value, isAI: true },
-    ], 7, homeMapMode),
-    [homeMapMode],
+    ], 7, mapMode),
+    [mapMode],
   );
 
   const toasts = (
@@ -909,7 +906,7 @@ export default function Home() {
             Chủ phòng chọn bản đồ khi tạo phòng chơi với bạn bè; bàn cờ xem trước ở trên
             đổi theo lựa chọn này. Chơi với máy sẽ chọn bản đồ riêng ở màn hình thiết lập.
           </p>
-          <MapModePicker value={homeMapMode} onChange={chooseMapMode} />
+          <MapModePicker value={mapMode} onChange={chooseMapMode} />
         </section>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -928,7 +925,7 @@ export default function Home() {
             </button>
           ) : (
             <div className="card flex items-center justify-center px-4 py-4 text-center font-bold text-slate-300">
-              👥 {homeMapMode === "expansion" ? "3–6" : "3–4"} người chơi · 🏆 thắng {homeMapMode === "expansion" ? 12 : 10} điểm · ⏱️ 30–60 phút
+              👥 {mapMode === "expansion" ? "3–6" : "3–4"} người chơi · 🏆 thắng {mapMode === "expansion" ? 12 : 10} điểm · ⏱️ 30–60 phút
             </div>
           )}
         </div>
@@ -997,7 +994,7 @@ export default function Home() {
             <label className="label" htmlFor="save-code">💾 Khôi phục ván đã lưu</label>
             <input
               id="save-code" className="input"
-              placeholder="Dán mã lưu ván bắt đầu bằng CATAN1.…"
+              placeholder="Dán mã lưu ván bắt đầu bằng CATAN2.…"
               value={saveCodeInput}
               onChange={(e) => setSaveCodeInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void restoreFromCode(); }}
@@ -1059,7 +1056,7 @@ export default function Home() {
             <div>
               <span className="label">Bản đồ</span>
               <MapModePicker
-                value={aiMapMode}
+                value={mapMode}
                 onChange={(mode) => {
                   chooseMapMode(mode);
                   if (mode === "standard" && aiCount > 4) setAiCount(4);
@@ -1069,7 +1066,7 @@ export default function Home() {
             <div>
               <span className="label">Số người chơi</span>
               <div className="flex flex-wrap gap-2">
-                {(aiMapMode === "expansion" ? [3, 4, 5, 6] : [3, 4]).map((n) => (
+                {(mapMode === "expansion" ? [3, 4, 5, 6] : [3, 4]).map((n) => (
                   <button
                     key={n} onClick={() => setAiCount(n)}
                     className={`btn min-w-[7.5rem] flex-1 ${aiCount === n ? "btn-primary" : "btn-secondary"}`}
@@ -1870,7 +1867,7 @@ export default function Home() {
             aria-label="Mã lưu ván"
           />
           <button className="btn-primary mt-3 w-full !py-3" onClick={copySavedCode}>
-            📋 Sao chép mã lưu ván
+            📋 Sao chép mã lưu ván ({savedCode.length.toLocaleString("vi-VN")} ký tự)
           </button>
           <p className="mt-3 text-sm font-semibold text-amber-200">
             ⚠️ Mã này chứa toàn bộ ván chơi đã mã hóa. Ai có mã đều khôi phục được ván,

@@ -23,8 +23,10 @@ cùng bạn bè bằng mã phòng / đường link mời.
   ghi đè khi hai người hành động cùng lúc. Tải lại trang sẽ tự vào lại phòng.
 - **Tạm dừng & lưu ván bằng mã**: chủ phòng (hoặc người chơi với máy) bấm
   "⏸ Tạm dừng" để đóng băng ván cho cả phòng, AI ngừng chơi, nhạc vẫn nghe được.
-  Nút "💾 Lưu ván & lấy mã" tạo mã lưu ván đã mã hóa AES-256-GCM phía máy chủ
-  (tiền tố `CATAN1.`); dán mã vào mục "💾 Khôi phục ván đã lưu" ở trang chủ để
+  Nút "💾 Lưu ván & lấy mã" tạo mã lưu ván gọn (tiền tố `CATAN2.`, khoảng
+  1.000–2.300 ký tự nhờ bỏ hình học bàn cờ suy ra được, giữ 30 dòng nhật ký
+  gần nhất, nén Brotli rồi mã hóa AES-256-GCM phía máy chủ; mã cũ `CATAN1.`
+  vẫn khôi phục được); dán mã vào mục "💾 Khôi phục ván đã lưu" ở trang chủ để
   chơi tiếp sau nhiều ngày, kể cả khi máy chủ khởi động lại. Ván trực tuyến
   khôi phục vào phòng mới ở trạng thái tạm dừng, bạn bè vào bằng link mời và
   nhận lại đúng ghế người chơi thật của mình (ghế máy giữ nguyên là máy).
