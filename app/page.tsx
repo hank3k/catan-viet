@@ -311,6 +311,11 @@ export default function Home() {
       setPlayerStats(parsePlayerStats(localStorage.getItem("catan-stats")));
       const savedSpeed = localStorage.getItem("catan-ai-speed");
       if (AI_SPEEDS.some((s) => s.id === savedSpeed)) setAiSpeed(savedSpeed as AiSpeed);
+      const savedMapMode = localStorage.getItem("catan-map-mode");
+      if (savedMapMode === "standard" || savedMapMode === "expansion") {
+        setHomeMapMode(savedMapMode);
+        setAiMapMode(savedMapMode);
+      }
       const params = new URLSearchParams(window.location.search);
       const code = params.get("room");
       if (code) setJoinCode(code.toUpperCase());
@@ -333,6 +338,12 @@ export default function Home() {
   useEffect(() => {
     try { localStorage.setItem("catan-ai-speed", aiSpeed); } catch { /* bỏ qua */ }
   }, [aiSpeed]);
+
+  const chooseMapMode = useCallback((m: MapMode) => {
+    setHomeMapMode(m);
+    setAiMapMode(m);
+    try { localStorage.setItem("catan-map-mode", m); } catch { /* bỏ qua */ }
+  }, []);
 
   const api = useCallback(async (url: string, body?: unknown) => {
     const res = await fetch(url, {
@@ -898,7 +909,7 @@ export default function Home() {
             Chủ phòng chọn bản đồ khi tạo phòng chơi với bạn bè; bàn cờ xem trước ở trên
             đổi theo lựa chọn này. Chơi với máy sẽ chọn bản đồ riêng ở màn hình thiết lập.
           </p>
-          <MapModePicker value={homeMapMode} onChange={setHomeMapMode} />
+          <MapModePicker value={homeMapMode} onChange={chooseMapMode} />
         </section>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1050,7 +1061,7 @@ export default function Home() {
               <MapModePicker
                 value={aiMapMode}
                 onChange={(mode) => {
-                  setAiMapMode(mode);
+                  chooseMapMode(mode);
                   if (mode === "standard" && aiCount > 4) setAiCount(4);
                 }}
               />
