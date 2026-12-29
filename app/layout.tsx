@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import MusicPlayer from "@/components/MusicPlayer";
@@ -8,6 +8,12 @@ const beVietnam = Be_Vietnam_Pro({
   weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-be-vietnam",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "CATAN Việt — Khám phá vùng đất mới",

@@ -1417,12 +1417,12 @@ export default function Home() {
               return (
                 <div
                   key={p.id}
-                  className={`card min-w-[235px] flex-1 p-3 lg:min-w-0 ${p.id === myId ? "max-lg:order-first" : ""} ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
+                  className={`player-card card min-w-[235px] flex-1 p-3 lg:min-w-0 ${p.id === myId ? "max-lg:order-first" : ""} ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
                 >
                   <div className="flex items-center gap-2">
-                    <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="h-10 w-10" />
+                    <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="player-avatar h-10 w-10" />
                     <span className="h-4 w-4 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
-                    <span className="flex-1 truncate font-extrabold">
+                    <span className="player-name flex-1 truncate font-extrabold">
                       {p.name}{p.id === myId ? " (bạn)" : ""}{p.isAI ? " (máy)" : ""}
                     </span>
                     <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">
@@ -1438,7 +1438,7 @@ export default function Home() {
                             title={`${RESOURCE_LABEL[r]}: ${p.resources[r]} · đổi ngân hàng ${bankRatio(game, myId, r)}:1`}
                             className={`rounded-lg px-0.5 py-1 text-center ring-2 ring-amber-300/80 ${RESOURCE_BG[r]} ${p.resources[r] === 0 ? "opacity-45" : ""}`}
                           >
-                            <ResourceIcon resource={r} className="mx-auto h-9 w-9 rounded-md" />
+                            <ResourceIcon resource={r} className="resource-cell-icon mx-auto h-9 w-9 rounded-md" />
                             <div className="text-lg font-black leading-tight">{p.resources[r]}</div>
                           </div>
                         ))}
@@ -1523,7 +1523,7 @@ export default function Home() {
         {/* Bàn cờ */}
         <section className="game-board card order-2 p-2 sm:p-3">
           {game.phase === "rolloff" && game.rollOff && (
-            <div className="mb-2 rounded-2xl bg-amber-400/15 px-3 py-2 ring-1 ring-amber-400/40">
+            <div className="rolloff-panel mb-2 rounded-2xl bg-amber-400/15 px-3 py-2 ring-1 ring-amber-400/40">
               <p className="text-center font-extrabold text-amber-200">
                 🎲 Tung xúc xắc quyết định lượt
                 {game.rollOff.round > 1 ? ` — vòng ${game.rollOff.round} (tung lại do hòa)` : ""}
@@ -1555,7 +1555,7 @@ export default function Home() {
               </div>
             </div>
           )}
-          <div className="flex items-center justify-end gap-1 pb-1" role="group" aria-label="Phóng to bàn cờ">
+          <div className="board-zoom-bar flex items-center justify-end gap-1 pb-1" role="group" aria-label="Phóng to bàn cờ">
             <span className="mr-1 text-sm font-extrabold text-slate-300">🔍 Bàn cờ:</span>
             {([100, 140, 180] as const).map((zoom) => (
               <button
@@ -1572,8 +1572,8 @@ export default function Home() {
             <div
               style={{ width: `${boardZoom}%` }}
               className={boardZoom === 100
-                ? `mx-auto w-full ${expansion ? "max-w-[880px]" : "max-w-[680px]"}`
-                : ""}
+                ? `board-inner board-zoom-100 mx-auto w-full ${expansion ? "max-w-[880px]" : "max-w-[680px]"}`
+                : "board-inner"}
             >
               <Board
                 state={game}
