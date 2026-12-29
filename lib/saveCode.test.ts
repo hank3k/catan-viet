@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import { createGame, PlayerConfig } from "./game";
+import { createGame, mulberry32, PlayerConfig } from "./game";
 import { aiStep } from "./ai";
 import { encodeSave, decodeSave, SavePayload } from "./saveCode";
 
@@ -48,15 +48,22 @@ describe("mã lưu ván", () => {
 
   it("mã ngắn gọn và bàn cờ khôi phục giống hệt bản gốc, kể cả cuối ván", () => {
     // Chơi trọn ván bằng máy để có trạng thái cuối ván đầy đủ nhất.
+    // Cả 4 ghế đều là máy để aiStep tự xử lý mọi lượt bỏ thẻ khi ra 7.
     const four: PlayerConfig[] = [
-      ...configs,
+      ...configs.map((c) => ({ ...c, isAI: true })),
       { id: "ai-2", name: "Máy Chi", avatar: "meme-3", color: "#d97706", isAI: true },
     ];
     let game = createGame(four, 7);
-    for (let i = 0; i < 5000 && !game.winnerId; i++) {
-      const next = aiStep(game);
-      if (next === game) break;
-      game = next;
+    // Cố định hạt giống ngẫu nhiên để ván máy luôn kết thúc trong giới hạn bước.
+    const randomSpy = vi.spyOn(Math, "random").mockImplementation(mulberry32(2));
+    try {
+      for (let i = 0; i < 5000 && !game.winnerId; i++) {
+        const next = aiStep(game);
+        if (next === game) break;
+        game = next;
+      }
+    } finally {
+      randomSpy.mockRestore();
     }
     expect(game.winnerId).toBeTruthy();
     const payload: SavePayload = {

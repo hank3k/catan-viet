@@ -1353,28 +1353,28 @@ export default function Home() {
       <DevCardPlayOverlay game={game} myId={myId} />
       {/* Thanh trạng thái trên cùng */}
       <header className="game-header card mb-3 flex flex-wrap items-center gap-3 px-4 py-3">
-        <span className="text-2xl font-black">CATAN <span className="text-amber-400">VIỆT</span></span>
+        <span className="game-logo text-2xl font-black">CATAN <span className="text-amber-400">VIỆT</span></span>
         {mode === "online" && (
-          <span className="rounded-full bg-white/10 px-3 py-1 font-bold ring-1 ring-white/25">
+          <span className="game-room-badge rounded-full bg-white/10 px-3 py-1 font-bold ring-1 ring-white/25">
             Phòng {roomCode}
           </span>
         )}
-        <span className="rounded-full bg-amber-400/20 px-3 py-1 font-extrabold text-amber-200 ring-1 ring-amber-400/40">
+        <span className="game-map-badge rounded-full bg-amber-400/20 px-3 py-1 font-extrabold text-amber-200 ring-1 ring-amber-400/40">
           {expansion ? "⛵ Bản mở rộng" : "🗺️ Bản tiêu chuẩn"} · thắng {targetPoints} điểm
         </span>
-        <span className="flex-1 font-bold text-slate-100">{statusText()}</span>
+        <span className="game-status flex-1 font-bold text-slate-100">{statusText()}</span>
         {game.dice && (
-          <span key={`${game.turnNumber}-${game.dice.join("-")}`} className="dice-pop text-4xl leading-none" aria-label={`Xúc xắc ${game.dice[0]} và ${game.dice[1]}`}>
+          <span key={`${game.turnNumber}-${game.dice.join("-")}`} className="game-dice-face dice-pop text-4xl leading-none" aria-label={`Xúc xắc ${game.dice[0]} và ${game.dice[1]}`}>
             {DICE_FACES[game.dice[0] - 1]}{DICE_FACES[game.dice[1] - 1]}
           </span>
         )}
         {game.players.some((p) => p.isAI) && (mode === "ai" || isHost) && (
           <div
-            className="flex items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/25"
+            className="ai-speed-group flex items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/25"
             role="group"
             aria-label="Tốc độ máy chơi"
           >
-            <span className="px-2 text-sm font-extrabold text-slate-200">
+            <span className="ai-speed-label px-2 text-sm font-extrabold text-slate-200">
               {aiSpeed === "slow" ? "🐢" : "🐇"} Tốc độ máy:
             </span>
             {AI_SPEEDS.map((speed) => (

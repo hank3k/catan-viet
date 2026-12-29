@@ -333,7 +333,7 @@ export default function MusicPlayer() {
   const allTracks = [...PRESETS, ...customTracks];
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 font-sans">
+    <div className="music-player-root fixed bottom-4 left-4 z-50 font-sans">
       {/* Trình phát YouTube ẩn: chỉ nghe tiếng, không chiếm chỗ trên bàn cờ */}
       {current && (
         <iframe
