@@ -62,7 +62,9 @@ cùng bạn bè bằng mã phòng / đường link mời.
   thành phố 2 lượt chọn tài nguyên bất kỳ. Ngân hàng 24 thẻ mỗi loại, bộ thẻ
   phát triển 35 lá. Chưa có cướp biển trên biển, di chuyển thuyền đã đặt hay
   giai đoạn xây dựng phụ 5–6 người.
-- **Luật đầy đủ**: đặt nhà theo thứ tự rắn, nhà thứ hai nhận tài nguyên,
+- **Luật đầy đủ**: đầu ván mỗi người tung 2 xúc xắc quyết định lượt (cao nhất
+  đặt nhà đầu tiên, thứ tự đi vòng quanh bàn, hòa cao nhất tung lại), đặt nhà
+  theo thứ tự rắn, nhà thứ hai nhận tài nguyên,
   luật khoảng cách, sản xuất theo xúc xắc (nhà 1, thành phố 2), ra 7 bỏ thẻ
   + di chuyển kẻ cướp + lấy thẻ ngẫu nhiên, chi phí xây dựng và giới hạn quân
   (15 đường, 5 nhà, 4 thành phố), bộ 25 thẻ phát triển (14 hiệp sĩ, 5 điểm

@@ -7,7 +7,7 @@ import {
   current, playerById, totalCards, canAfford, pips, bankRatio, bankStock,
   validSettlementSpots, validRoadSpots, validShipSpots, validCitySpots, validSetupRoadSpots,
   respectsDistance, scoreOf, playableDevCards, countRoads, countShips, countBuildings,
-  placeSetupSettlement, placeSetupRoad, rollDice, moveRobber, stealFrom,
+  placeSetupSettlement, placeSetupRoad, rollDice, rollForOrder, moveRobber, stealFrom,
   buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard,
   bankTrade, createTradeOffer, respondTrade, endTurn, autoDiscard,
   mapModeOf, targetPointsOf, chooseGoldResource, isResourceTerrain,
@@ -312,6 +312,9 @@ export function aiStep(state: GameState): GameState {
   const s = state;
   const p = current(s);
   try {
+    if (s.phase === "rolloff") {
+      return rollForOrder(s);
+    }
     if (s.phase === "setup") {
       if (s.setupPhase === "settlement") {
         const spots = validSettlementSpots(s, p.id, true);

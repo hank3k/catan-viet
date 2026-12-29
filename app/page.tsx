@@ -17,7 +17,7 @@ import {
   describeHand, bankRatio, bankStock, scoreOf, playableDevCards,
   countRoads, countShips, countBuildings, mapModeOf, targetPointsOf,
   validSettlementSpots, validRoadSpots, validShipSpots, validCitySpots, validSetupRoadSpots,
-  placeSetupSettlement, placeSetupRoad, rollDice, discardCards, moveRobber, stealFrom,
+  placeSetupSettlement, placeSetupRoad, rollDice, rollForOrder, discardCards, moveRobber, stealFrom,
   buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard, bankTrade,
   createTradeOffer, respondTrade, cancelTrade, endTurn, setPaused, behaviorStatsOf,
   chooseGoldResource,
@@ -158,7 +158,10 @@ function RulesContent() {
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🏠 Bắt đầu ván</h3>
-        <p>Mỗi người lần lượt đặt 1 nhà + 1 đường, rồi đặt nhà + đường thứ hai theo thứ tự ngược lại.
+        <p>Trước hết mỗi người tung 2 xúc xắc quyết định lượt: ai tung cao nhất đặt nhà
+          đầu tiên, thứ tự tiếp theo đi vòng quanh bàn; hòa cao nhất thì những người hòa
+          tung lại. Sau đó mỗi người lần lượt đặt 1 nhà + 1 đường, rồi đặt nhà + đường
+          thứ hai theo thứ tự ngược lại.
           Nhà thứ hai cho bạn tài nguyên từ các ô kề nó. Nhà phải cách mọi nhà khác ít nhất 2 cạnh.</p>
       </section>
       <section>
@@ -813,6 +816,10 @@ export default function Home() {
     const cur = current(game);
     const who = cur.id === myId ? "Bạn" : cur.name;
     switch (game.phase) {
+      case "rolloff": {
+        const round = game.rollOff?.round ?? 1;
+        return `🎲 Tung xúc xắc quyết định lượt${round > 1 ? ` (vòng ${round}, tung lại do hòa)` : ""}: ${isMyTurn ? "đến lượt bạn tung!" : `đang chờ ${who} tung…`} Ai cao nhất đặt nhà đầu tiên.`;
+      }
       case "setup":
         return game.setupPhase === "settlement"
           ? `${who} đang đặt nhà (vòng ${game.setupStep < game.players.length ? 1 : 2}/2). Chọn một điểm sáng trên bàn cờ.`
@@ -1515,6 +1522,39 @@ export default function Home() {
 
         {/* Bàn cờ */}
         <section className="game-board card order-2 p-2 sm:p-3">
+          {game.phase === "rolloff" && game.rollOff && (
+            <div className="mb-2 rounded-2xl bg-amber-400/15 px-3 py-2 ring-1 ring-amber-400/40">
+              <p className="text-center font-extrabold text-amber-200">
+                🎲 Tung xúc xắc quyết định lượt
+                {game.rollOff.round > 1 ? ` — vòng ${game.rollOff.round} (tung lại do hòa)` : ""}
+                {" "}· ai cao nhất đặt nhà đầu tiên
+              </p>
+              <div className="mt-2 flex flex-wrap justify-center gap-2">
+                {game.players.map((pl) => {
+                  const roll = game.rollOff!.rolls[pl.id];
+                  const contender = game.rollOff!.contenders.includes(pl.id);
+                  const isCurrent = game.players[game.currentPlayer]?.id === pl.id;
+                  return (
+                    <span
+                      key={pl.id}
+                      className={`rounded-full px-3 py-1 text-sm font-extrabold ring-1 ${
+                        roll
+                          ? "bg-amber-400 text-amber-950 ring-amber-200"
+                          : isCurrent
+                            ? "bg-white/25 text-white ring-amber-300"
+                            : contender
+                              ? "bg-white/10 text-slate-200 ring-white/25"
+                              : "bg-white/5 text-slate-500 ring-white/10 line-through"
+                      }`}
+                    >
+                      {pl.name}{pl.id === myId ? " (bạn)" : ""}
+                      {roll ? `: ${roll[0]} + ${roll[1]} = ${roll[0] + roll[1]}` : contender ? ": chờ tung" : ""}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-end gap-1 pb-1" role="group" aria-label="Phóng to bàn cờ">
             <span className="mr-1 text-sm font-extrabold text-slate-300">🔍 Bàn cờ:</span>
             {([100, 140, 180] as const).map((zoom) => (
@@ -1576,9 +1616,9 @@ export default function Home() {
             <div className="grid grid-cols-2 gap-2">
               <button
                 className="btn-primary col-span-2 !py-3 text-lg"
-                disabled={!isMyTurn || game.phase !== "roll"}
-                onClick={() => act((s) => rollDice(s))}
-              >🎲 Tung xúc xắc</button>
+                disabled={!isMyTurn || (game.phase !== "roll" && game.phase !== "rolloff")}
+                onClick={() => act((s) => (s.phase === "rolloff" ? rollForOrder(s) : rollDice(s)))}
+              >{game.phase === "rolloff" ? "🎲 Tung quyết định lượt" : "🎲 Tung xúc xắc"}</button>
               {actionBtn("🛤️ Xây đường", game.freeRoads > 0 ? `Miễn phí (còn ${game.freeRoads})` : <CostIcons cost={COSTS.road} />,
                 canRoad, () => setSelection(selection === "road" ? null : "road"), effectiveSelection === "road")}
               {expansion && actionBtn("⛵ Xây thuyền",

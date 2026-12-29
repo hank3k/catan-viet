@@ -10,7 +10,7 @@ export type MapMode = "standard" | "expansion";
 export type DevCardType = "knight" | "roadBuilding" | "yearOfPlenty" | "monopoly" | "victoryPoint";
 export type Difficulty = "easy" | "medium" | "hard";
 export type Phase =
-  | "setup" | "roll" | "main" | "discard" | "robber" | "steal" | "gold" | "gameover";
+  | "rolloff" | "setup" | "roll" | "main" | "discard" | "robber" | "steal" | "gold" | "gameover";
 
 export const RESOURCES: Resource[] = ["wood", "brick", "sheep", "wheat", "ore"];
 
@@ -118,6 +118,23 @@ export interface GameState {
   dice: [number, number] | null;
   /** Bộ đếm lượt tung xúc xắc (tùy chọn để tương thích ván đã lưu cũ). */
   diceRollId?: number;
+  /** Người vừa tung xúc xắc gần nhất, để popup hiện đúng tên (tùy chọn cho ván cũ). */
+  lastDiceRollerId?: string | null;
+  /** Lần tung gần nhất là quyết định lượt đầu ván hay tung trong lượt chơi. */
+  lastDiceKind?: "rolloff" | "turn" | null;
+  /**
+   * Tung xúc xắc quyết định lượt đầu ván: mỗi người tung 2 viên, cao nhất
+   * đặt nhà đầu tiên; hòa cao nhất thì những người hòa tung lại vòng mới.
+   * contenders: người còn tranh lượt đầu ở vòng hiện tại; rolls: kết quả
+   * vòng hiện tại; history: kết quả các vòng đã qua; winnerId khi đã chốt.
+   */
+  rollOff?: {
+    round: number;
+    contenders: string[];
+    rolls: Record<string, [number, number]>;
+    history: Record<string, [number, number]>[];
+    winnerId: string | null;
+  } | null;
   /**
    * Thu hoạch của lần tung xúc xắc gần nhất, để giao diện hiện thẻ tài nguyên
    * từng người nhận được ngay sau khi xúc xắc dừng (tùy chọn cho ván cũ).
@@ -562,7 +579,12 @@ export function createGame(
   return {
     mapMode, targetPoints,
     board, players, buildings: {}, roads: {}, ships: {},
-    currentPlayer: 0, phase: "setup",
+    currentPlayer: 0, phase: "rolloff",
+    rollOff: {
+      round: 1, contenders: players.map((pl) => pl.id),
+      rolls: {}, history: [], winnerId: null,
+    },
+    lastDiceRollerId: null,
     setupOrder, setupStep: 0, setupPhase: "settlement", lastSetupVertex: null,
     dice: null, diceRollId: 0, robberHexId: desert.id, robberReturnPhase: "main",
     stealCandidates: [], lastSteal: null, pendingDiscards: {}, pendingGold: {},
@@ -572,8 +594,9 @@ export function createGame(
     longestRoadHolder: null, largestArmyHolder: null,
     log: [
       mapMode === "expansion"
-        ? `Ván mở rộng bắt đầu với ${n} người chơi trên đảo chính 30 ô, hai đảo nhỏ có ô vàng. Người đầu tiên đạt ${targetPoints} điểm sẽ thắng. ${players[0].name} đặt nhà đầu tiên trên đảo chính.`
-        : `Ván chơi bắt đầu với ${n} người chơi. ${players[0].name} đặt nhà đầu tiên.`,
+        ? `Ván mở rộng bắt đầu với ${n} người chơi trên đảo chính 30 ô, hai đảo nhỏ có ô vàng. Người đầu tiên đạt ${targetPoints} điểm sẽ thắng.`
+        : `Ván chơi bắt đầu với ${n} người chơi.`,
+      `🎲 Tung xúc xắc quyết định lượt: ai tung cao nhất sẽ đặt nhà đầu tiên. ${players[0].name} tung trước.`,
     ],
   };
 }
@@ -1005,6 +1028,75 @@ export function produceResources(s: GameState, sum: number): ProductionResult {
   return result;
 }
 
+/**
+ * Một người tung xúc xắc quyết định lượt đầu ván. Khi mọi người còn tranh
+ * lượt đầu đã tung xong: cao nhất duy nhất thì người đó đặt nhà đầu tiên và
+ * thứ tự đi tiếp theo vòng ghế; hòa cao nhất thì những người hòa tung lại.
+ */
+export function rollForOrder(state: GameState, dice?: [number, number]): GameState {
+  const s = clone(state);
+  if (s.phase !== "rolloff" || !s.rollOff) {
+    throw new Error("Hiện không ở giai đoạn tung xúc xắc quyết định lượt.");
+  }
+  const roller = current(s);
+  if (!s.rollOff.contenders.includes(roller.id) || s.rollOff.rolls[roller.id]) {
+    throw new Error("Chưa đến lượt tung của người chơi này.");
+  }
+  const d: [number, number] = dice ?? [
+    1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6),
+  ];
+  s.dice = d;
+  s.diceRollId = (s.diceRollId ?? 0) + 1;
+  s.lastDiceRollerId = roller.id;
+  s.lastDiceKind = "rolloff";
+  s.lastProduction = null;
+  s.rollOff.rolls[roller.id] = d;
+  const sum = d[0] + d[1];
+  addLog(s, `🎲 ${roller.name} tung quyết định lượt: ${d[0]} + ${d[1]} = ${sum}.`);
+
+  const remaining = s.rollOff.contenders.filter((id) => !s.rollOff!.rolls[id]);
+  if (remaining.length) {
+    s.currentPlayer = s.players.findIndex((pl) => pl.id === remaining[0]);
+    return s;
+  }
+
+  const best = Math.max(
+    ...s.rollOff.contenders.map((id) => {
+      const r = s.rollOff!.rolls[id];
+      return r[0] + r[1];
+    }),
+  );
+  const leaders = s.rollOff.contenders.filter((id) => {
+    const r = s.rollOff!.rolls[id];
+    return r[0] + r[1] === best;
+  });
+  s.rollOff.history.push({ ...s.rollOff.rolls });
+
+  if (leaders.length > 1) {
+    const names = leaders.map((id) => playerById(s, id).name).join(", ");
+    s.rollOff.round += 1;
+    s.rollOff.contenders = leaders;
+    s.rollOff.rolls = {};
+    s.currentPlayer = s.players.findIndex((pl) => pl.id === leaders[0]);
+    addLog(s, `🤝 Hòa ${best} điểm giữa ${names}. Những người hòa tung lại vòng ${s.rollOff.round}.`);
+    return s;
+  }
+
+  const winnerId = leaders[0];
+  const winnerIndex = s.players.findIndex((pl) => pl.id === winnerId);
+  const n = s.players.length;
+  const forward = Array.from({ length: n }, (_, i) => (winnerIndex + i) % n);
+  s.setupOrder = [...forward, ...[...forward].reverse()];
+  s.setupStep = 0;
+  s.setupPhase = "settlement";
+  s.currentPlayer = winnerIndex;
+  s.phase = "setup";
+  s.rollOff.winnerId = winnerId;
+  const orderNames = forward.map((i) => s.players[i].name).join(" → ");
+  addLog(s, `🏆 ${playerById(s, winnerId).name} tung cao nhất (${best}) và đặt nhà đầu tiên. Thứ tự lượt: ${orderNames}.`);
+  return s;
+}
+
 export function rollDice(state: GameState, dice?: [number, number]): GameState {
   const s = clone(state);
   if (s.phase !== "roll") throw new Error("Chưa đến lượt tung xúc xắc.");
@@ -1015,6 +1107,8 @@ export function rollDice(state: GameState, dice?: [number, number]): GameState {
   s.diceRollId = (s.diceRollId ?? 0) + 1;
   const sum = d[0] + d[1];
   const p = current(s);
+  s.lastDiceRollerId = p.id;
+  s.lastDiceKind = "turn";
   addLog(s, `🎲 ${p.name} tung được ${d[0]} + ${d[1]} = ${sum}.`);
   s.lastProduction = { id: s.diceRollId, sum, gains: {}, gold: {}, sources: [] };
   if (sum === 7) {

@@ -55,7 +55,11 @@ export default function DiceOverlay({ game, myId }: { game: GameState | null; my
 
   const rollId = game?.diceRollId ?? 0;
   const dice = game?.dice ?? null;
-  const roller = game ? game.players[game.currentPlayer] : null;
+  const roller = game
+    ? game.players.find((pl) => pl.id === game.lastDiceRollerId)
+      ?? game.players[game.currentPlayer]
+    : null;
+  const isRollOff = game?.lastDiceKind === "rolloff";
   const rollerName = roller ? (roller.id === myId ? "Bạn" : roller.name) : "";
 
   useEffect(() => {
@@ -119,7 +123,7 @@ export default function DiceOverlay({ game, myId }: { game: GameState | null; my
 
   if (!overlay) return null;
   const total = overlay.finalFaces[0] + overlay.finalFaces[1];
-  const isSeven = total === 7;
+  const isSeven = total === 7 && !isRollOff;
 
   return (
     <div
@@ -131,7 +135,7 @@ export default function DiceOverlay({ game, myId }: { game: GameState | null; my
       <div className="dice-overlay-bg absolute inset-0" />
       <div className="relative flex flex-col items-center px-6 text-center">
         <p className="mb-4 rounded-full bg-slate-950/70 px-5 py-1.5 text-lg font-extrabold text-white shadow-xl ring-1 ring-white/30 backdrop-blur">
-          🎲 {overlay.rollerName} tung xúc xắc
+          🎲 {overlay.rollerName} {isRollOff ? "tung quyết định lượt" : "tung xúc xắc"}
         </p>
         <div className="flex items-center gap-5 sm:gap-8">
           <Die value={overlay.faces[0]} rolling={overlay.rolling} delay="0ms" />

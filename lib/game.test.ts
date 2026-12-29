@@ -4,7 +4,7 @@ import {
   EXPANSION_NUMBER_TOKENS, RESOURCES,
   validSettlementSpots, validRoadSpots, validShipSpots, canBuildRoadAt, canBuildShipAt,
   placeSetupSettlement, placeSetupRoad, validSetupRoadSpots,
-  rollDice, buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard,
+  rollDice, rollForOrder, buildRoad, buildShip, buildSettlement, buildCity, buyDevCard, playDevCard,
   bankTrade, bankRatio, bankStock, scoreOf, longestRoadLength, autoDiscard, moveRobber,
   stealFrom, createTradeOffer, respondTrade, endTurn, GameState, PlayerConfig,
   countBuildings, countShips, totalCards, setPaused, behaviorStatsOf,
@@ -19,8 +19,17 @@ const configs = (n = 4): PlayerConfig[] =>
     color: ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#9333ea", "#0f766e"][i], isAI: i > 0,
   }));
 
+/** Tung quyết định lượt với người thắng định trước (mặc định p0 cao nhất). */
+function resolveRollOff(s: GameState, winnerId = "p0"): GameState {
+  while (s.phase === "rolloff") {
+    const roller = s.players[s.currentPlayer];
+    s = rollForOrder(s, roller.id === winnerId ? [6, 6] : [1, 1]);
+  }
+  return s;
+}
+
 function setupDone(seed = 42): GameState {
-  let s = createGame(configs(), seed);
+  let s = resolveRollOff(createGame(configs(), seed));
   while (s.phase === "setup") {
     const p = s.players[s.currentPlayer];
     if (s.setupPhase === "settlement") {
@@ -97,13 +106,58 @@ describe("đặt nhà ban đầu và luật khoảng cách", () => {
   });
 
   it("từ chối đặt nhà vi phạm luật khoảng cách", () => {
-    let s = createGame(configs(), 3);
+    let s = resolveRollOff(createGame(configs(), 3));
     const first = validSettlementSpots(s, "p0", true)[10];
     s = placeSetupSettlement(s, first);
     s = placeSetupRoad(s, validSetupRoadSpots(s)[0]);
     const neighbor = s.board.edges.find((e) => e.v1 === first)!.v2;
     expect(() => placeSetupSettlement(s, neighbor)).toThrow();
     expect(() => placeSetupSettlement(s, first)).toThrow();
+  });
+});
+
+describe("tung xúc xắc quyết định lượt", () => {
+  it("cao nhất đặt nhà đầu, thứ tự đi vòng ghế, vòng hai ngược lại", () => {
+    let s = createGame(configs(), 9);
+    expect(s.phase).toBe("rolloff");
+    // p2 tung cao nhất (11), còn lại thấp hơn.
+    const diceById: Record<string, [number, number]> = {
+      p0: [2, 3], p1: [4, 4], p2: [5, 6], p3: [1, 2],
+    };
+    while (s.phase === "rolloff") {
+      s = rollForOrder(s, diceById[s.players[s.currentPlayer].id]);
+    }
+    expect(s.phase).toBe("setup");
+    expect(s.rollOff?.winnerId).toBe("p2");
+    expect(s.players[s.currentPlayer].id).toBe("p2");
+    // Vòng 1: p2 → p3 → p0 → p1; vòng 2 ngược lại.
+    expect(s.setupOrder.map((i) => s.players[i].id))
+      .toEqual(["p2", "p3", "p0", "p1", "p1", "p0", "p3", "p2"]);
+  });
+
+  it("hòa cao nhất thì chỉ những người hòa tung lại vòng mới", () => {
+    let s = createGame(configs(), 9);
+    const round1: Record<string, [number, number]> = {
+      p0: [5, 5], p1: [2, 2], p2: [6, 4], p3: [3, 3],
+    };
+    while (s.phase === "rolloff" && s.rollOff?.round === 1) {
+      s = rollForOrder(s, round1[s.players[s.currentPlayer].id]);
+    }
+    expect(s.phase).toBe("rolloff");
+    expect(s.rollOff?.round).toBe(2);
+    expect(s.rollOff?.contenders).toEqual(["p0", "p2"]);
+    // Vòng 2: p0 thắng 9 so với 7 của p2.
+    s = rollForOrder(s, [4, 5]);
+    s = rollForOrder(s, [3, 4]);
+    expect(s.phase).toBe("setup");
+    expect(s.rollOff?.winnerId).toBe("p0");
+    expect(s.players[s.currentPlayer].id).toBe("p0");
+    expect(s.rollOff?.history).toHaveLength(2);
+  });
+
+  it("không tung quyết định lượt được ngoài giai đoạn đầu ván", () => {
+    const s = setupDone(9);
+    expect(() => rollForOrder(s)).toThrow();
   });
 });
 
@@ -510,7 +564,7 @@ describe("bộ đếm hành vi cuối ván", () => {
 
 describe("bản mở rộng: bản đồ lớn + biển/đảo/thuyền", () => {
   function expansionSetupDone(seed = 42, players = 6): GameState {
-    let s = createGame(configs(players), seed, "expansion");
+    let s = resolveRollOff(createGame(configs(players), seed, "expansion"));
     while (s.phase === "setup") {
       const p = s.players[s.currentPlayer];
       if (s.setupPhase === "settlement") {
