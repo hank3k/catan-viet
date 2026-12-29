@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board from "@/components/Board";
 import ResourceIcon from "@/components/ResourceIcon";
 import DiceOverlay from "@/components/DiceOverlay";
+import ResourceGainOverlay, { DICE_OVERLAY_MS, GAIN_OVERLAY_MS } from "@/components/ResourceGainOverlay";
 import Avatar from "@/components/Avatar";
 import DevCardOverlay, { DEV_META } from "@/components/DevCardOverlay";
 import StealOverlay from "@/components/StealOverlay";
@@ -28,6 +29,7 @@ import {
 } from "@/lib/playerStats";
 import { aiStep, aiAcceptsTrade, aiPendingDiscard, aiPendingGold } from "@/lib/ai";
 import type { Room } from "@/lib/rooms";
+import { randomBotNames } from "@/lib/botNames";
 
 const COLORS = [
   { value: "#e11d48", label: "Đỏ" },
@@ -37,7 +39,6 @@ const COLORS = [
   { value: "#9333ea", label: "Tím" },
   { value: "#0d9488", label: "Ngọc" },
 ];
-const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi", "Máy Dũng", "Máy Hà"];
 const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 const RESOURCE_BG: Record<Resource, string> = {
   wood: "bg-green-800/80 ring-green-400/50",
@@ -167,8 +168,11 @@ function RulesContent() {
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🦹 Ra 7 — kẻ cướp</h3>
-        <p>Người có trên 7 thẻ tài nguyên phải bỏ một nửa (làm tròn xuống). Người tung di chuyển
-          kẻ cướp sang ô khác (ô đó ngừng sản xuất) và lấy ngẫu nhiên 1 thẻ từ đối thủ kề ô.</p>
+        <p>Người có trên 7 thẻ tài nguyên phải bỏ một nửa (làm tròn xuống). Theo luật gốc,
+          người tung <b>bắt buộc di chuyển kẻ cướp sang một ô khác</b> (không được giữ nguyên
+          chỗ cũ; chơi Hiệp sĩ cũng vậy), ô đó ngừng sản xuất, rồi lấy ngẫu nhiên 1 thẻ từ
+          đối thủ kề ô. Không muốn chặn hay cướp của ai thì đưa kẻ cướp về <b>sa mạc</b> hoặc
+          ô không có nhà/thành phố nào kề.</p>
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🔨 Chi phí xây dựng</h3>
@@ -447,6 +451,26 @@ export default function Home() {
     }
   }, [game, applyState]);
 
+  // Sau mỗi lần tung xúc xắc, giữ máy chờ tới khi xúc xắc và thẻ tài nguyên
+  // bạn nhận được hiện xong, để máy chơi nhanh cũng không làm bạn lỡ mất.
+  const eventHoldUntilRef = useRef(0);
+  const seenRollRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!game) return;
+    const rollId = game.diceRollId ?? 0;
+    if (seenRollRef.current === null) {
+      seenRollRef.current = rollId;
+      return;
+    }
+    if (rollId <= seenRollRef.current) return;
+    seenRollRef.current = rollId;
+    const production = game.lastProduction;
+    const holdMs = production && production.sum !== 7
+      ? DICE_OVERLAY_MS + GAIN_OVERLAY_MS + 200
+      : DICE_OVERLAY_MS + 150;
+    eventHoldUntilRef.current = Date.now() + holdMs;
+  }, [game]);
+
   // ---------- AI tự động chơi ----------
   useEffect(() => {
     if (screen !== "game" || !game || game.phase === "gameover" || game.paused) return;
@@ -473,7 +497,10 @@ export default function Home() {
       } catch (e) {
         showError(e);
       }
-    }, AI_SPEEDS.find((s) => s.id === aiSpeed)?.delay ?? 900);
+    }, Math.max(
+      AI_SPEEDS.find((s) => s.id === aiSpeed)?.delay ?? 900,
+      eventHoldUntilRef.current - Date.now() + 150,
+    ));
     return () => window.clearTimeout(timer);
   }, [game, screen, mode, isHost, tick, applyState, aiSpeed]);
 
@@ -553,10 +580,12 @@ export default function Home() {
 
   function startAIGame() {
     const others = COLORS.map((c) => c.value).filter((c) => c !== color);
+    // Tên máy bốc ngẫu nhiên mỗi ván, tránh trùng tên người chơi.
+    const botNames = randomBotNames(aiCount - 1, [displayName]);
     const configs: PlayerConfig[] = [
       { id: "human", name: displayName, avatar, color, isAI: false },
       ...Array.from({ length: aiCount - 1 }, (_, i) => ({
-        id: `ai-${i}`, name: AI_NAMES[i],
+        id: `ai-${i}`, name: botNames[i],
         avatar: MEME_AVATARS.filter((a) => a.id !== avatar)[i % (MEME_AVATARS.length - 1)].id,
         color: others[i], isAI: true, difficulty: aiDifficulty,
       })),
@@ -597,8 +626,15 @@ export default function Home() {
       else showNotice("Hãy chờ chủ phòng bắt đầu ván mới.");
       return;
     }
+    // Chơi lại ván mới: máy đổi tên ngẫu nhiên cho đỡ nhàm.
+    const freshBotNames = randomBotNames(
+      game.players.filter((p) => p.isAI).length,
+      game.players.filter((p) => !p.isAI).map((p) => p.name),
+    );
+    let botIndex = 0;
     const configs: PlayerConfig[] = game.players.map((p) => ({
-      id: p.id, name: p.name, avatar: p.avatar, color: p.color,
+      id: p.id, name: p.isAI ? freshBotNames[botIndex++] : p.name,
+      avatar: p.avatar, color: p.color,
       isAI: p.isAI, difficulty: p.difficulty,
     }));
     const g = createGame(configs, undefined, mapModeOf(game));
@@ -1307,15 +1343,16 @@ export default function Home() {
   );
 
   return (
-    <main className="mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-4">
+    <main className="game-main mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-4">
       {toasts}
       <DiceOverlay game={game} myId={myId} />
+      <ResourceGainOverlay game={game} myId={myId} />
       <DevCardOverlay game={game} myId={myId} />
       <StealOverlay game={game} myId={myId} />
       <TradeResultOverlay game={game} myId={myId} />
       <DevCardPlayOverlay game={game} myId={myId} />
       {/* Thanh trạng thái trên cùng */}
-      <header className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-3">
+      <header className="game-header card mb-3 flex flex-wrap items-center gap-3 px-4 py-3">
         <span className="text-2xl font-black">CATAN <span className="text-amber-400">VIỆT</span></span>
         {mode === "online" && (
           <span className="rounded-full bg-white/10 px-3 py-1 font-bold ring-1 ring-white/25">
@@ -1363,10 +1400,10 @@ export default function Home() {
         <button className="btn-secondary !px-3 !py-1.5" onClick={leaveToHome}>🏠 Trang chủ</button>
       </header>
 
-      <div className="grid gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
+      <div className="game-grid grid gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
         {/* Danh sách người chơi */}
-        <aside className="order-1">
-          <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+        <aside className="game-players order-1">
+          <div className="game-players-list flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
             {game.players.map((p, idx) => {
               const sc = scoreOf(game, p.id);
               const active = idx === game.currentPlayer && game.phase !== "gameover";
@@ -1477,7 +1514,7 @@ export default function Home() {
         </aside>
 
         {/* Bàn cờ */}
-        <section className="card order-2 p-2 sm:p-3">
+        <section className="game-board card order-2 p-2 sm:p-3">
           <div className="flex items-center justify-end gap-1 pb-1" role="group" aria-label="Phóng to bàn cờ">
             <span className="mr-1 text-sm font-extrabold text-slate-300">🔍 Bàn cờ:</span>
             {([100, 140, 180] as const).map((zoom) => (
@@ -1491,7 +1528,7 @@ export default function Home() {
               </button>
             ))}
           </div>
-          <div className={boardZoom > 100 ? "max-h-[80vh] overflow-auto" : ""}>
+          <div className={`game-board-wrap ${boardZoom > 100 ? "max-h-[80vh] overflow-auto" : ""}`}>
             <div
               style={{ width: `${boardZoom}%` }}
               className={boardZoom === 100
@@ -1526,13 +1563,14 @@ export default function Home() {
           )}
           {isMyTurn && game.phase === "robber" && (
             <p className="pb-1 pt-2 text-center font-bold text-amber-200">
-              🦹 Nhấn vào ô sáng màu để đưa kẻ cướp tới đó.
+              🦹 Nhấn vào ô sáng màu để đưa kẻ cướp tới đó. Luật gốc bắt buộc dời
+              sang ô khác — không muốn chặn ai thì đưa về sa mạc hoặc ô không có nhà.
             </p>
           )}
         </section>
 
         {/* Hành động + nhật ký */}
-        <aside className="order-3 flex flex-col gap-3">
+        <aside className="game-actions order-3 flex flex-col gap-3">
           <div className="card p-3">
             <h2 className="mb-2 font-extrabold">⚡ Hành động</h2>
             <div className="grid grid-cols-2 gap-2">
@@ -1575,7 +1613,9 @@ export default function Home() {
                   setModal("trade");
                 })}
               {actionBtn("🦹 Di chuyển kẻ cướp",
-                game.phase === "robber" && isMyTurn ? "Nhấn vào ô trên bàn cờ" : "Khi ra 7 hoặc chơi Hiệp sĩ",
+                game.phase === "robber" && isMyTurn
+                  ? "Bắt buộc dời sang ô khác (sa mạc cũng được)"
+                  : "Khi ra 7 hoặc chơi Hiệp sĩ",
                 isMyTurn && game.phase === "robber", () => showNotice("Hãy nhấn vào ô sáng màu trên bàn cờ."))}
               <button
                 className="btn-danger col-span-2 !py-3 text-lg"

@@ -5,6 +5,7 @@
 // đầu tiên; README.md hướng dẫn nâng cấp lên Supabase.
 // ============================================================
 import { createGame, GameState, PlayerConfig, Difficulty, MapMode } from "./game";
+import { randomBotNames } from "./botNames";
 
 export interface Room {
   code: string;
@@ -27,7 +28,6 @@ const rooms: Map<string, Room> = globalStore.__catanRooms ?? new Map();
 globalStore.__catanRooms = rooms;
 
 export const PLAYER_COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#9333ea", "#0d9488"];
-const AI_NAMES = ["Máy An", "Máy Bình", "Máy Chi", "Máy Dũng", "Máy Hà"];
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 function newCode(): string {
@@ -97,7 +97,7 @@ export function addAI(code: string, hostId: string, difficulty: Difficulty): Roo
   const memeIds = Array.from({ length: 8 }, (_, i) => `meme-${i}`);
   const avatar = memeIds.find((id) => !usedAvatars.has(id)) ?? memeIds[(aiCount + 1) % 8];
   room.players.push({
-    id: newPlayerId(), name: AI_NAMES[aiCount] ?? `Máy ${aiCount + 1}`,
+    id: newPlayerId(), name: randomBotNames(1, room.players.map((pl) => pl.name))[0],
     avatar, color: freeColor(room), isAI: true, difficulty,
   });
   touch(room);

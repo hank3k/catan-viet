@@ -118,6 +118,23 @@ export interface GameState {
   dice: [number, number] | null;
   /** Bộ đếm lượt tung xúc xắc (tùy chọn để tương thích ván đã lưu cũ). */
   diceRollId?: number;
+  /**
+   * Thu hoạch của lần tung xúc xắc gần nhất, để giao diện hiện thẻ tài nguyên
+   * từng người nhận được ngay sau khi xúc xắc dừng (tùy chọn cho ván cũ).
+   * gains: playerId -> tài nguyên đã nhận thật (sau luật thiếu thẻ ngân hàng);
+   * gold: playerId -> số lượt chọn tài nguyên từ ô vàng;
+   * sources: từng nhà/thành phố đã sản xuất, để người chơi thấy nhà nào ra thẻ.
+   */
+  lastProduction?: {
+    id: number;
+    sum: number;
+    gains: Record<string, Partial<ResourceHand>>;
+    gold: Record<string, number>;
+    sources: {
+      playerId: string; hexId: number; terrain: Terrain;
+      number: number | null; building: "settlement" | "city"; amount: number;
+    }[];
+  } | null;
   robberHexId: number;
   robberReturnPhase: "roll" | "main";
   stealCandidates: string[];
@@ -915,11 +932,19 @@ export function bankStock(s: GameState, resource: Resource): number {
   return Math.max(0, bankSupplyOf(s) - held);
 }
 
-export function produceResources(s: GameState, sum: number): void {
+export interface ProductionResult {
+  gains: Record<string, Partial<ResourceHand>>;
+  gold: Record<string, number>;
+  sources: NonNullable<GameState["lastProduction"]>["sources"];
+}
+
+export function produceResources(s: GameState, sum: number): ProductionResult {
+  const result: ProductionResult = { gains: {}, gold: {}, sources: [] };
   // Tính quyền thu hoạch theo từng loại trước, để áp dụng luật thiếu thẻ ngân hàng:
   // nếu ngân hàng không đủ trả cho mọi người được hưởng thì không ai nhận loại đó,
   // trừ khi chỉ một người được hưởng thì người đó nhận phần còn lại.
   const entitled = new Map<Resource, Map<string, number>>();
+  const pendingSources: ProductionResult["sources"] = [];
   if (!s.pendingGold) s.pendingGold = {};
   for (const hex of s.board.hexes) {
     if (hex.number !== sum || hex.id === s.robberHexId) continue;
@@ -932,6 +957,11 @@ export function produceResources(s: GameState, sum: number): void {
         if (!b) continue;
         const amount = b.type === "city" ? 2 : 1;
         s.pendingGold[b.playerId] = (s.pendingGold[b.playerId] ?? 0) + amount;
+        result.gold[b.playerId] = (result.gold[b.playerId] ?? 0) + amount;
+        result.sources.push({
+          playerId: b.playerId, hexId: hex.id, terrain: hex.terrain,
+          number: hex.number, building: b.type, amount,
+        });
         addLog(s, `✨ ${playerById(s, b.playerId).name} kề ô vàng số ${sum}: được chọn ${amount} tài nguyên bất kỳ.`);
       }
       continue;
@@ -945,6 +975,10 @@ export function produceResources(s: GameState, sum: number): void {
       if (!b) continue;
       const amount = b.type === "city" ? 2 : 1;
       byPlayer.set(b.playerId, (byPlayer.get(b.playerId) ?? 0) + amount);
+      pendingSources.push({
+        playerId: b.playerId, hexId: hex.id, terrain: hex.terrain,
+        number: hex.number, building: b.type, amount,
+      });
     }
   }
   for (const [resource, byPlayer] of entitled) {
@@ -959,9 +993,16 @@ export function produceResources(s: GameState, sum: number): void {
       if (paid <= 0) continue;
       playerById(s, pid).resources[resource] += paid;
       bumpBehavior(s, pid, "harvested", paid);
+      if (!result.gains[pid]) result.gains[pid] = {};
+      result.gains[pid][resource] = (result.gains[pid][resource] ?? 0) + paid;
       addLog(s, `${playerById(s, pid).name} thu hoạch ${paid} ${RESOURCE_LABEL[resource]}.`);
     }
+    // Chỉ ghi nguồn của loại tài nguyên ngân hàng thật sự trả được.
+    if (!(total > stock && byPlayer.size > 1)) {
+      result.sources.push(...pendingSources.filter((src) => src.terrain === resource));
+    }
   }
+  return result;
 }
 
 export function rollDice(state: GameState, dice?: [number, number]): GameState {
@@ -975,6 +1016,7 @@ export function rollDice(state: GameState, dice?: [number, number]): GameState {
   const sum = d[0] + d[1];
   const p = current(s);
   addLog(s, `🎲 ${p.name} tung được ${d[0]} + ${d[1]} = ${sum}.`);
+  s.lastProduction = { id: s.diceRollId, sum, gains: {}, gold: {}, sources: [] };
   if (sum === 7) {
     s.robberReturnPhase = "main";
     s.pendingDiscards = {};
@@ -992,7 +1034,8 @@ export function rollDice(state: GameState, dice?: [number, number]): GameState {
       addLog(s, `Ra 7! ${p.name} phải di chuyển kẻ cướp.`);
     }
   } else {
-    produceResources(s, sum);
+    const production = produceResources(s, sum);
+    s.lastProduction = { id: s.diceRollId, sum, ...production };
     if (Object.keys(s.pendingGold ?? {}).length) {
       if (RESOURCES.some((r) => bankStock(s, r) > 0)) {
         s.phase = "gold";

@@ -13,7 +13,8 @@ cùng bạn bè bằng mã phòng / đường link mời.
   ô vàng, thuyền, 3–6 người, thắng 12 điểm). Lựa chọn áp dụng cả khi chơi
   với máy lẫn khi chủ phòng tạo phòng trực tuyến.
 - **Chơi với máy**: 3–4 người ở bản tiêu chuẩn, 3–6 người ở bản mở rộng,
-  độ khó Dễ / Trung bình / Khó. AI tự đặt nhà,
+  độ khó Dễ / Trung bình / Khó. Tên máy bốc ngẫu nhiên mỗi ván từ bể hơn
+  50 tên (cả khi chơi lại và khi chủ phòng thêm máy vào phòng trực tuyến). AI tự đặt nhà,
   tung xúc xắc, xử lý kẻ cướp, xây dựng, mua/chơi thẻ phát triển, giao dịch
   với ngân hàng và với máy khác, phản hồi đề xuất giao dịch của bạn.
   Ván chơi được lưu tự động vào `localStorage`, tải lại trang vẫn chơi tiếp.
@@ -40,7 +41,12 @@ cùng bạn bè bằng mã phòng / đường link mời.
   được lưu trên trình duyệt.
 - **Xúc xắc giữa màn hình**: mỗi lượt tung, hai viên xúc xắc lớn lăn giữa
   màn hình rồi hiện tổng điểm thật to (ra 7 hiện đỏ kèm kẻ cướp), tự ẩn sau
-  khoảng 2 giây và không chặn thao tác.
+  khoảng 2 giây và không chặn thao tác. Ngay sau đó hiện thẻ tài nguyên bạn
+  nhận được ở lượt tung đó (kèm nhà/thành phố nào sản xuất; người khác chỉ
+  hiện tổng số thẻ), và máy chờ hiện xong mới đi bước tiếp theo.
+- **Điện thoại xoay ngang**: màn hình trận tự xếp bàn cờ ở giữa chiếm trọn
+  chiều cao, danh sách người chơi bên trái và hành động bên phải cuộn riêng,
+  thanh trạng thái thu gọn — không phải cuộn cả trang khi chơi.
 - **Tài nguyên dưới tên người chơi**: hàng 5 tài nguyên (ảnh 3D + số lượng)
   nằm ngay dưới tên mỗi người chơi, luôn nhìn thấy không cần cuộn trang.
 - **Bàn cờ chuẩn Catan**: 19 ô lục giác (4 rừng, 3 đồi, 4 đồng cỏ, 4 cánh đồng,

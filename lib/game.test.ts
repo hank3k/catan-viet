@@ -136,6 +136,54 @@ describe("sản xuất và kẻ cướp", () => {
     }
   });
 
+  it("ghi lại thu hoạch lần tung gần nhất để hiện thẻ tài nguyên sau xúc xắc", () => {
+    let s = setupDone(11);
+    const hex = s.board.hexes.find(
+      (h) => h.number !== null && h.id !== s.robberHexId &&
+        s.board.vertices.some((v) => v.hexIds.includes(h.id) && s.buildings[v.id]),
+    )!;
+    const before = s.players.map((p) => ({ ...p.resources }));
+    const dice: [number, number] = hex.number! <= 6
+      ? [1, hex.number! - 1] : [6, hex.number! - 6];
+    s = rollDice(s, dice);
+    expect(s.lastProduction?.sum).toBe(hex.number);
+    expect(s.lastProduction?.id).toBe(s.diceRollId);
+    // gains khớp đúng chênh lệch tài nguyên thật của từng người
+    s.players.forEach((p, i) => {
+      for (const r of RESOURCES) {
+        expect(s.lastProduction?.gains[p.id]?.[r] ?? 0)
+          .toBe(p.resources[r] - before[i][r]);
+      }
+    });
+    expect(s.lastProduction?.sources.length).toBeGreaterThan(0);
+    expect(s.lastProduction?.sources.every((src) => src.number === hex.number)).toBe(true);
+
+    // Ra 7 thì không ai nhận gì và bản ghi thu hoạch trống.
+    let s7 = setupDone(11);
+    s7 = rollDice(s7, [3, 4]);
+    expect(s7.lastProduction?.sum).toBe(7);
+    expect(s7.lastProduction?.gains).toEqual({});
+    expect(s7.lastProduction?.sources).toEqual([]);
+  });
+
+  it("kẻ cướp bắt buộc dời sang ô khác theo luật gốc, sa mạc là ô hợp lệ", () => {
+    let s = setupDone(5);
+    s = rollDice(s, [3, 4]);
+    if (s.phase === "discard") {
+      for (const pid of Object.keys(s.pendingDiscards)) s = autoDiscard(s, pid);
+    }
+    expect(s.phase).toBe("robber");
+    // Giữ nguyên chỗ cũ bị chặn.
+    expect(() => moveRobber(s, s.robberHexId)).toThrow("sang ô khác");
+    // Dời về sa mạc (né chặn/cướp ai) thì hợp lệ.
+    const desert = s.board.hexes.find((h) => h.terrain === "desert")!;
+    const elsewhere = s.board.hexes.find(
+      (h) => h.terrain !== "desert" && h.terrain !== "sea",
+    )!;
+    const moved = moveRobber({ ...s, robberHexId: elsewhere.id }, desert.id);
+    expect(moved.robberHexId).toBe(desert.id);
+  });
+
   it("ra 7: người trên 7 thẻ bỏ một nửa làm tròn xuống, rồi di chuyển cướp và lấy thẻ", () => {
     let s = setupDone(5);
     s.players[1].resources = { wood: 5, brick: 4, sheep: 0, wheat: 0, ore: 0 }; // 9 thẻ -> bỏ 4
