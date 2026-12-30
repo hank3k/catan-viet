@@ -134,7 +134,7 @@ export default function DiceOverlay({ game, myId }: { game: GameState | null; my
     >
       <div className="dice-overlay-bg absolute inset-0" />
       <div className="relative flex flex-col items-center px-6 text-center">
-        <p className="mb-4 rounded-full bg-slate-950/70 px-5 py-1.5 text-lg font-extrabold text-white shadow-xl ring-1 ring-white/30 backdrop-blur">
+        <p className="dice-overlay-label mb-4 rounded-full bg-slate-950/70 px-5 py-1.5 text-lg font-extrabold text-white shadow-xl ring-1 ring-white/30 backdrop-blur">
           🎲 {overlay.rollerName} {isRollOff ? "tung quyết định lượt" : "tung xúc xắc"}
         </p>
         <div className="flex items-center gap-5 sm:gap-8">
@@ -143,14 +143,14 @@ export default function DiceOverlay({ game, myId }: { game: GameState | null; my
         </div>
         <div className={`mt-5 ${overlay.rolling ? "opacity-0" : "dice-total-pop"}`}>
           <div
-            className={`text-[7rem] font-black leading-none drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)] sm:text-[9rem] ${
+            className={`dice-overlay-total text-[7rem] font-black leading-none drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)] sm:text-[9rem] ${
               isSeven ? "text-rose-500" : "text-amber-300"
             }`}
             style={{ WebkitTextStroke: "3px rgba(15,23,42,0.85)" }}
           >
             {total}
           </div>
-          <p className="mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+          <p className="dice-overlay-sub mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
             {overlay.finalFaces[0]} + {overlay.finalFaces[1]} = {total}
             {isSeven && <span className="text-rose-300"> · 🦹 Kẻ cướp xuất hiện!</span>}
           </p>

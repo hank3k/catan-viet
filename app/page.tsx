@@ -1319,7 +1319,7 @@ export default function Home() {
   ) => (
     <button
       onClick={onClick} disabled={!enabled}
-      className={`action-btn btn flex-col !items-start !gap-0.5 !px-3 !py-2.5 text-left ${active ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"}`}
+      className={`action-btn btn flex-col items-start gap-0.5 px-3 py-2.5 text-left ${active ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"}`}
     >
       <span className="action-btn-label font-extrabold">{label}</span>
       <span className={`action-btn-cost text-xs font-semibold ${active ? "text-amber-900" : "text-slate-300"}`}>{cost}</span>
@@ -1399,14 +1399,14 @@ export default function Home() {
         )}
         {canPauseOrSave && !game.paused && game.phase !== "gameover" && (
           <>
-            <button className="btn-secondary !px-3 !py-1.5" onClick={togglePause} title="Tạm dừng" aria-label="Tạm dừng">⏸ <span className="header-btn-label">Tạm dừng</span></button>
-            <button className="btn-secondary !px-3 !py-1.5" disabled={busy} onClick={createSaveCode} title="Lưu ván & lấy mã" aria-label="Lưu ván và lấy mã">💾 <span className="header-btn-label">Lưu ván & lấy mã</span></button>
+            <button className="btn-secondary px-3 py-1.5" onClick={togglePause} title="Tạm dừng" aria-label="Tạm dừng">⏸ <span className="header-btn-label">Tạm dừng</span></button>
+            <button className="btn-secondary px-3 py-1.5" disabled={busy} onClick={createSaveCode} title="Lưu ván & lấy mã" aria-label="Lưu ván và lấy mã">💾 <span className="header-btn-label">Lưu ván & lấy mã</span></button>
           </>
         )}
-        <button className="btn-secondary !px-3 !py-1.5" onClick={() => setModal("rules")} title="Luật chơi" aria-label="Luật chơi">📖 <span className="header-btn-label">Luật chơi</span></button>
-        <button className="btn-secondary !px-3 !py-1.5" onClick={leaveToHome} title="Trang chủ" aria-label="Trang chủ">🏠 <span className="header-btn-label">Trang chủ</span></button>
+        <button className="btn-secondary px-3 py-1.5" onClick={() => setModal("rules")} title="Luật chơi" aria-label="Luật chơi">📖 <span className="header-btn-label">Luật chơi</span></button>
+        <button className="btn-secondary px-3 py-1.5" onClick={leaveToHome} title="Trang chủ" aria-label="Trang chủ">🏠 <span className="header-btn-label">Trang chủ</span></button>
         <button
-          className="btn-secondary fullscreen-btn !px-3 !py-1.5"
+          className="btn-secondary fullscreen-btn px-3 py-1.5"
           title="Toàn màn hình (ẩn thanh địa chỉ, bàn cờ to hơn)"
           aria-label="Bật hoặc tắt toàn màn hình"
           onClick={() => {
@@ -1432,7 +1432,7 @@ export default function Home() {
                     <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="player-avatar h-10 w-10" />
                     <span className="player-color-dot h-4 w-4 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
                     <span className="player-name flex-1 truncate font-extrabold">
-                      {p.name}{p.id === myId ? " (bạn)" : ""}{p.isAI ? " (máy)" : ""}
+                      {p.name}<span className="player-suffix">{p.id === myId ? " (bạn)" : ""}{p.isAI ? " (máy)" : ""}</span>
                     </span>
                     <span className="player-score rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">
                       {p.id === myId ? sc.total : sc.total - sc.victoryCards}⭐
@@ -1557,7 +1557,7 @@ export default function Home() {
                       }`}
                     >
                       {pl.name}{pl.id === myId ? " (bạn)" : ""}
-                      {roll ? `: ${roll[0]} + ${roll[1]} = ${roll[0] + roll[1]}` : contender ? ": chờ tung" : ""}
+                      {roll ? `: ${roll[0]} + ${roll[1]} = ${roll[0] + roll[1]}` : contender ? <span className="rolloff-wait">: chờ tung</span> : ""}
                     </span>
                   );
                 })}
@@ -1624,7 +1624,7 @@ export default function Home() {
             <h2 className="actions-title mb-2 font-extrabold">⚡ Hành động</h2>
             <div className="actions-grid grid grid-cols-2 gap-2">
               <button
-                className="btn-primary action-primary col-span-2 !py-3 text-lg"
+                className="btn-primary action-primary col-span-2 py-3 text-lg"
                 disabled={!isMyTurn || (game.phase !== "roll" && game.phase !== "rolloff")}
                 onClick={() => act((s) => (s.phase === "rolloff" ? rollForOrder(s) : rollDice(s)))}
               >{game.phase === "rolloff" ? "🎲 Tung quyết định lượt" : "🎲 Tung xúc xắc"}</button>
@@ -1667,7 +1667,7 @@ export default function Home() {
                   : "Khi ra 7 hoặc chơi Hiệp sĩ",
                 isMyTurn && game.phase === "robber", () => showNotice("Hãy nhấn vào ô sáng màu trên bàn cờ."))}
               <button
-                className="btn-danger action-primary col-span-2 !py-3 text-lg"
+                className="btn-danger action-primary col-span-2 py-3 text-lg"
                 disabled={!inMain}
                 onClick={() => { setSelection(null); act((s) => endTurn(s)); }}
               >⏭️ Kết thúc lượt</button>
