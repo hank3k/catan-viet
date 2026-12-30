@@ -67,8 +67,8 @@ function ModalBox({ title, onClose, children, wide = false }: {
   title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center">
-      <div className={`card max-h-[92vh] w-full overflow-y-auto bg-[#0d3550] p-5 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+    <div className="modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center">
+      <div className={`modal-box card max-h-[92vh] w-full overflow-y-auto bg-[#0d3550] p-5 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-extrabold">{title}</h2>
           {onClose && (
@@ -86,7 +86,7 @@ function CostIcons({ cost, extra }: { cost: Partial<ResourceHand>; extra?: strin
     <span className="flex flex-wrap items-center gap-1">
       {RESOURCES.filter((r) => (cost[r] ?? 0) > 0).map((r) => (
         <span key={r} className="inline-flex items-center gap-0.5" title={`${cost[r]} ${RESOURCE_LABEL[r]}`}>
-          <ResourceIcon resource={r} className="h-5 w-5 rounded-md" />
+          <ResourceIcon resource={r} className="cost-icon h-5 w-5 rounded-md" />
           <span className="font-extrabold">×{cost[r]}</span>
         </span>
       ))}
@@ -1319,10 +1319,10 @@ export default function Home() {
   ) => (
     <button
       onClick={onClick} disabled={!enabled}
-      className={`btn flex-col !items-start !gap-0.5 !px-3 !py-2.5 text-left ${active ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"}`}
+      className={`action-btn btn flex-col !items-start !gap-0.5 !px-3 !py-2.5 text-left ${active ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"}`}
     >
-      <span className="font-extrabold">{label}</span>
-      <span className={`text-xs font-semibold ${active ? "text-amber-900" : "text-slate-300"}`}>{cost}</span>
+      <span className="action-btn-label font-extrabold">{label}</span>
+      <span className={`action-btn-cost text-xs font-semibold ${active ? "text-amber-900" : "text-slate-300"}`}>{cost}</span>
     </button>
   );
 
@@ -1392,19 +1392,28 @@ export default function Home() {
                 title={`Máy chơi ${speed.label.toLowerCase()} (nghỉ ${speed.delay}ms giữa các bước)`}
                 className={`rounded-full px-2.5 py-1 text-sm font-extrabold transition ${aiSpeed === speed.id ? "bg-amber-400 text-amber-950" : "text-slate-200 hover:bg-white/20"}`}
               >
-                {speed.icon} {speed.label}
+                {speed.icon} <span className="ai-speed-name">{speed.label}</span>
               </button>
             ))}
           </div>
         )}
         {canPauseOrSave && !game.paused && game.phase !== "gameover" && (
           <>
-            <button className="btn-secondary !px-3 !py-1.5" onClick={togglePause}>⏸ Tạm dừng</button>
-            <button className="btn-secondary !px-3 !py-1.5" disabled={busy} onClick={createSaveCode}>💾 Lưu ván & lấy mã</button>
+            <button className="btn-secondary !px-3 !py-1.5" onClick={togglePause} title="Tạm dừng" aria-label="Tạm dừng">⏸ <span className="header-btn-label">Tạm dừng</span></button>
+            <button className="btn-secondary !px-3 !py-1.5" disabled={busy} onClick={createSaveCode} title="Lưu ván & lấy mã" aria-label="Lưu ván và lấy mã">💾 <span className="header-btn-label">Lưu ván & lấy mã</span></button>
           </>
         )}
-        <button className="btn-secondary !px-3 !py-1.5" onClick={() => setModal("rules")}>📖 Luật chơi</button>
-        <button className="btn-secondary !px-3 !py-1.5" onClick={leaveToHome}>🏠 Trang chủ</button>
+        <button className="btn-secondary !px-3 !py-1.5" onClick={() => setModal("rules")} title="Luật chơi" aria-label="Luật chơi">📖 <span className="header-btn-label">Luật chơi</span></button>
+        <button className="btn-secondary !px-3 !py-1.5" onClick={leaveToHome} title="Trang chủ" aria-label="Trang chủ">🏠 <span className="header-btn-label">Trang chủ</span></button>
+        <button
+          className="btn-secondary fullscreen-btn !px-3 !py-1.5"
+          title="Toàn màn hình (ẩn thanh địa chỉ, bàn cờ to hơn)"
+          aria-label="Bật hoặc tắt toàn màn hình"
+          onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+            else void document.documentElement.requestFullscreen().catch(() => {});
+          }}
+        >⛶ <span className="header-btn-label">Toàn màn hình</span></button>
       </header>
 
       <div className="game-grid grid gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
@@ -1421,25 +1430,25 @@ export default function Home() {
                 >
                   <div className="flex items-center gap-2">
                     <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="player-avatar h-10 w-10" />
-                    <span className="h-4 w-4 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
+                    <span className="player-color-dot h-4 w-4 shrink-0 rounded-full ring-2 ring-white/70" style={{ background: p.color }} />
                     <span className="player-name flex-1 truncate font-extrabold">
                       {p.name}{p.id === myId ? " (bạn)" : ""}{p.isAI ? " (máy)" : ""}
                     </span>
-                    <span className="rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">
+                    <span className="player-score rounded-lg bg-amber-400 px-2 py-0.5 font-black text-amber-950">
                       {p.id === myId ? sc.total : sc.total - sc.victoryCards}⭐
                     </span>
                   </div>
                   {p.id === myId ? (
                     <>
-                      <div className="mt-2 grid grid-cols-5 gap-1" aria-label="Tài nguyên của bạn">
+                      <div className="resource-grid mt-2 grid grid-cols-5 gap-1" aria-label="Tài nguyên của bạn">
                         {RESOURCES.map((r) => (
                           <div
                             key={r}
                             title={`${RESOURCE_LABEL[r]}: ${p.resources[r]} · đổi ngân hàng ${bankRatio(game, myId, r)}:1`}
-                            className={`rounded-lg px-0.5 py-1 text-center ring-2 ring-amber-300/80 ${RESOURCE_BG[r]} ${p.resources[r] === 0 ? "opacity-45" : ""}`}
+                            className={`resource-cell rounded-lg px-0.5 py-1 text-center ring-2 ring-amber-300/80 ${RESOURCE_BG[r]} ${p.resources[r] === 0 ? "opacity-45" : ""}`}
                           >
                             <ResourceIcon resource={r} className="resource-cell-icon mx-auto h-9 w-9 rounded-md" />
-                            <div className="text-lg font-black leading-tight">{p.resources[r]}</div>
+                            <div className="resource-cell-count text-lg font-black leading-tight">{p.resources[r]}</div>
                           </div>
                         ))}
                       </div>
@@ -1450,7 +1459,7 @@ export default function Home() {
                       )}
                       <div className="mt-2" aria-label="Thẻ phát triển của bạn">
                         {devCounts.length === 0 ? (
-                          <p className="text-xs font-semibold text-slate-400">🃏 Chưa có thẻ phát triển</p>
+                          <p className="dev-empty text-xs font-semibold text-slate-400">🃏 Chưa có thẻ phát triển</p>
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
                             {devCounts.map(({ type, count }) => {
@@ -1486,18 +1495,18 @@ export default function Home() {
                     </>
                   ) : (
                     <div
-                      className="mt-2 flex flex-wrap gap-1.5 text-sm font-bold"
+                      className="opponent-chips mt-2 flex flex-wrap gap-1.5 text-sm font-bold"
                       aria-label={`Tổng số thẻ của ${p.name}`}
                     >
-                      <span className="rounded-lg bg-white/10 px-2.5 py-1 ring-1 ring-white/20">
-                        🎴 {totalCards(p)} thẻ tài nguyên
+                      <span className="rounded-lg bg-white/10 px-2.5 py-1 ring-1 ring-white/20" title={`${totalCards(p)} thẻ tài nguyên`}>
+                        🎴 {totalCards(p)} <span className="chip-word">thẻ tài nguyên</span>
                       </span>
-                      <span className="rounded-lg bg-white/10 px-2.5 py-1 ring-1 ring-white/20">
-                        🃏 {p.devCards.length} thẻ phát triển úp
+                      <span className="rounded-lg bg-white/10 px-2.5 py-1 ring-1 ring-white/20" title={`${p.devCards.length} thẻ phát triển úp`}>
+                        🃏 {p.devCards.length} <span className="chip-word">thẻ phát triển úp</span>
                       </span>
                     </div>
                   )}
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-slate-200">
+                  <div className="player-counts mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-slate-200">
                     <span>🏠 {countBuildings(game, p.id, "settlement")}</span>
                     <span>🏰 {countBuildings(game, p.id, "city")}</span>
                     <span>🛤️ {countRoads(game, p.id)}</span>
@@ -1510,7 +1519,7 @@ export default function Home() {
                       {sc.hasLargestArmy && <span className="rounded-full bg-rose-500/30 px-2 py-0.5 ring-1 ring-rose-300/50">⚔️ Đội quân lớn nhất</span>}
                     </div>
                   )}
-                  {active && <p className="mt-1 text-xs font-extrabold text-amber-300">● Đang đến lượt</p>}
+                  {active && <p className="player-active-line mt-1 text-xs font-extrabold text-amber-300">● Đang đến lượt</p>}
                 </div>
               );
             })}
@@ -1524,12 +1533,12 @@ export default function Home() {
         <section className="game-board card order-2 p-2 sm:p-3">
           {game.phase === "rolloff" && game.rollOff && (
             <div className="rolloff-panel mb-2 rounded-2xl bg-amber-400/15 px-3 py-2 ring-1 ring-amber-400/40">
-              <p className="text-center font-extrabold text-amber-200">
+              <p className="rolloff-title text-center font-extrabold text-amber-200">
                 🎲 Tung xúc xắc quyết định lượt
                 {game.rollOff.round > 1 ? ` — vòng ${game.rollOff.round} (tung lại do hòa)` : ""}
-                {" "}· ai cao nhất đặt nhà đầu tiên
+                <span className="rolloff-suffix">{" "}· ai cao nhất đặt nhà đầu tiên</span>
               </p>
-              <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <div className="rolloff-chips mt-2 flex flex-wrap justify-center gap-2">
                 {game.players.map((pl) => {
                   const roll = game.rollOff!.rolls[pl.id];
                   const contender = game.rollOff!.contenders.includes(pl.id);
@@ -1537,7 +1546,7 @@ export default function Home() {
                   return (
                     <span
                       key={pl.id}
-                      className={`rounded-full px-3 py-1 text-sm font-extrabold ring-1 ${
+                      className={`rolloff-chip rounded-full px-3 py-1 text-sm font-extrabold ring-1 ${
                         roll
                           ? "bg-amber-400 text-amber-950 ring-amber-200"
                           : isCurrent
@@ -1587,7 +1596,7 @@ export default function Home() {
             </div>
           </div>
           {effectiveSelection && game.phase === "main" && (
-            <div className="flex items-center justify-center gap-3 pb-1 pt-2">
+            <div className="board-hint flex items-center justify-center gap-3 pb-1 pt-2">
               <span className="font-bold text-amber-200">
                 {effectiveSelection === "road" && (game.freeRoads > 0
                   ? `Chọn vị trí xây đường miễn phí (còn ${game.freeRoads} đoạn)`
@@ -1602,7 +1611,7 @@ export default function Home() {
             </div>
           )}
           {isMyTurn && game.phase === "robber" && (
-            <p className="pb-1 pt-2 text-center font-bold text-amber-200">
+            <p className="board-hint pb-1 pt-2 text-center font-bold text-amber-200">
               🦹 Nhấn vào ô sáng màu để đưa kẻ cướp tới đó. Luật gốc bắt buộc dời
               sang ô khác — không muốn chặn ai thì đưa về sa mạc hoặc ô không có nhà.
             </p>
@@ -1611,11 +1620,11 @@ export default function Home() {
 
         {/* Hành động + nhật ký */}
         <aside className="game-actions order-3 flex flex-col gap-3">
-          <div className="card p-3">
-            <h2 className="mb-2 font-extrabold">⚡ Hành động</h2>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="actions-card card p-3">
+            <h2 className="actions-title mb-2 font-extrabold">⚡ Hành động</h2>
+            <div className="actions-grid grid grid-cols-2 gap-2">
               <button
-                className="btn-primary col-span-2 !py-3 text-lg"
+                className="btn-primary action-primary col-span-2 !py-3 text-lg"
                 disabled={!isMyTurn || (game.phase !== "roll" && game.phase !== "rolloff")}
                 onClick={() => act((s) => (s.phase === "rolloff" ? rollForOrder(s) : rollDice(s)))}
               >{game.phase === "rolloff" ? "🎲 Tung quyết định lượt" : "🎲 Tung xúc xắc"}</button>
@@ -1658,7 +1667,7 @@ export default function Home() {
                   : "Khi ra 7 hoặc chơi Hiệp sĩ",
                 isMyTurn && game.phase === "robber", () => showNotice("Hãy nhấn vào ô sáng màu trên bàn cờ."))}
               <button
-                className="btn-danger col-span-2 !py-3 text-lg"
+                className="btn-danger action-primary col-span-2 !py-3 text-lg"
                 disabled={!inMain}
                 onClick={() => { setSelection(null); act((s) => endTurn(s)); }}
               >⏭️ Kết thúc lượt</button>
@@ -1691,8 +1700,8 @@ export default function Home() {
             )}
           </div>
 
-          <div className="card flex min-h-0 flex-1 flex-col p-3">
-            <h2 className="mb-2 font-extrabold">📜 Nhật ký trò chơi</h2>
+          <div className="log-card card flex min-h-0 flex-1 flex-col p-3">
+            <h2 className="log-title mb-2 font-extrabold">📜 Nhật ký trò chơi</h2>
             <ul className="log-scroll max-h-64 flex-1 space-y-1 overflow-y-auto pr-1 text-sm font-medium text-slate-200 lg:max-h-none">
               {[...game.log].reverse().map((line, i) => (
                 <li key={`${game.log.length - i}`} className={i === 0 ? "font-bold text-amber-100" : ""}>{line}</li>

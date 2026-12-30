@@ -363,6 +363,8 @@ export default function Board({
         const v = board.vertices[vid];
         return (
           <g key={`valid-v-${vid}`} className="cursor-pointer" onClick={() => onVertex?.(vid)}>
+            {/* Vùng chạm rộng hơn hình vẽ để bấm trúng trên điện thoại */}
+            <circle cx={v.x} cy={v.y} r="0.46" fill="transparent" />
             <circle cx={v.x} cy={v.y} r="0.3" fill="#facc15" opacity="0.35" className="animate-ping" />
             <circle cx={v.x} cy={v.y} r="0.19" fill="#facc15" stroke="#fff" strokeWidth="0.05" />
             <title>Chọn vị trí này</title>
