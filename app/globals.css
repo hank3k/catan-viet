@@ -324,6 +324,43 @@ body {
   .action-btn-label { font-size: 0.7rem; }
 }
 
+/* Redmi Note 12 Pro 4G xoay ngang còn thanh địa chỉ: khung chơi thật chỉ
+   khoảng 873×247. Tầng siêu gọn này lấy thêm chiều cao cho bàn cờ:
+   thanh trên 32px, cột bên hẹp lại, thẻ/nút thấp xuống, ẩn dòng phụ. */
+@media (orientation: landscape) and (max-height: 320px) {
+  .game-main.game-main { padding: 3px 5px; }
+  .game-header { height: 32px; margin-bottom: 3px; padding: 2px 5px; gap: 4px; }
+  .game-status { font-size: 0.72rem; line-height: 1.18; }
+  .ai-speed-group button { padding: 2px 5px; font-size: 0.64rem; }
+  .game-header .btn { min-width: 31px; min-height: 26px; padding: 2px 6px; font-size: 0.8rem; }
+  .game-grid { grid-template-columns: 166px minmax(0, 1fr) 198px; gap: 4px; }
+  .game-players .player-card { padding: 4px 5px; }
+  .player-card .player-avatar { width: 21px; height: 21px; }
+  .player-name { font-size: 0.7rem; }
+  .player-color-dot { width: 8px; height: 8px; }
+  .player-score { padding: 0 3px; font-size: 0.72rem; }
+  .resource-grid { margin-top: 3px; }
+  .resource-grid .resource-cell-icon { width: 15px; height: 15px; }
+  .resource-grid .resource-cell-count { font-size: 0.78rem; }
+  .opponent-chips { margin-top: 3px; font-size: 0.68rem; }
+  .player-counts { margin-top: 2px; font-size: 0.68rem; }
+  .player-active-line { display: none; }
+  .rolloff-panel { padding: 3px 9px 4px; }
+  .rolloff-title { font-size: 0.72rem; }
+  .rolloff-chip { padding: 0 6px; font-size: 0.66rem; }
+  .board-zoom-bar button { padding: 1px 6px; font-size: 0.64rem; }
+  .actions-card, .log-card { padding: 5px; }
+  .game-actions .action-primary { min-height: 31px; font-size: 0.84rem; }
+  .game-actions .action-btn { min-height: 36px; padding: 3px 5px; }
+  .action-btn-label { font-size: 0.7rem; }
+  .game-actions .action-btn-cost { font-size: 0.62rem; }
+  .game-actions .cost-icon { width: 13px; height: 13px; }
+  .music-player-root { left: 176px; bottom: 3px; transform: scale(0.54); }
+  .dice-3d { width: min(84px, 32vh); height: min(84px, 32vh); }
+  .dice-overlay-total.dice-overlay-total { font-size: 3.4rem; }
+  .modal-box { padding: 9px 12px; }
+}
+
 /* Xoay dọc điện thoại: trạng thái đầy ngang và gọn, thẻ người chơi nhỏ
    cuộn ngang, chừa chỗ dưới cùng cho nút nhạc không che nhật ký. */
 @media (orientation: portrait) and (max-width: 640px) {

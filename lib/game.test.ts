@@ -133,6 +133,15 @@ describe("tung xúc xắc quyết định lượt", () => {
     // Vòng 1: p2 → p3 → p0 → p1; vòng 2 ngược lại.
     expect(s.setupOrder.map((i) => s.players[i].id))
       .toEqual(["p2", "p3", "p0", "p1", "p1", "p0", "p3", "p2"]);
+    // Đặt nhà xong, người thắng tung (p2) tung đầu ván chính, không phải ghế đầu.
+    while (s.phase === "setup") {
+      const p = s.players[s.currentPlayer];
+      s = s.setupPhase === "settlement"
+        ? placeSetupSettlement(s, validSettlementSpots(s, p.id, true)[0])
+        : placeSetupRoad(s, validSetupRoadSpots(s)[0]);
+    }
+    expect(s.phase).toBe("roll");
+    expect(s.players[s.currentPlayer].id).toBe("p2");
   });
 
   it("hòa cao nhất thì chỉ những người hòa tung lại vòng mới", () => {

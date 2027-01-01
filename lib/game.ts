@@ -936,8 +936,9 @@ export function placeSetupRoad(state: GameState, edgeId: number): GameState {
   s.lastSetupVertex = null;
   if (s.setupStep >= s.setupOrder.length) {
     s.phase = "roll";
-    s.currentPlayer = 0;
-    addLog(s, `Hoàn tất đặt nhà. ${s.players[0].name} tung xúc xắc đầu tiên.`);
+    // Người thắng tung quyết định lượt (đầu setupOrder) tung đầu ván chính.
+    s.currentPlayer = s.setupOrder[0];
+    addLog(s, `Hoàn tất đặt nhà. ${s.players[s.currentPlayer].name} tung xúc xắc đầu tiên.`);
   } else {
     s.currentPlayer = s.setupOrder[s.setupStep];
   }
