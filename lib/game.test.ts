@@ -21,9 +21,15 @@ const configs = (n = 4): PlayerConfig[] =>
 
 /** Tung quyết định lượt với người thắng định trước (mặc định p0 cao nhất). */
 function resolveRollOff(s: GameState, winnerId = "p0"): GameState {
+  // Điểm phân biệt rõ để không hòa: người thắng 12, còn lại 10, 8, 6, 4, 3.
+  const others: [number, number][] = [[5, 5], [4, 4], [3, 3], [2, 2], [1, 2]];
+  let next = 0;
+  const diceById = new Map(s.players.map((pl) => [
+    pl.id, pl.id === winnerId ? [6, 6] as [number, number] : others[next++],
+  ]));
   while (s.phase === "rolloff") {
     const roller = s.players[s.currentPlayer];
-    s = rollForOrder(s, roller.id === winnerId ? [6, 6] : [1, 1]);
+    s = rollForOrder(s, diceById.get(roller.id));
   }
   return s;
 }
@@ -117,7 +123,7 @@ describe("đặt nhà ban đầu và luật khoảng cách", () => {
 });
 
 describe("tung xúc xắc quyết định lượt", () => {
-  it("cao nhất đặt nhà đầu, thứ tự đi vòng ghế, vòng hai ngược lại", () => {
+  it("thứ tự đặt nhà theo điểm tung giảm dần, vòng hai ngược lại", () => {
     let s = createGame(configs(), 9);
     expect(s.phase).toBe("rolloff");
     // p2 tung cao nhất (11), còn lại thấp hơn.
@@ -130,9 +136,9 @@ describe("tung xúc xắc quyết định lượt", () => {
     expect(s.phase).toBe("setup");
     expect(s.rollOff?.winnerId).toBe("p2");
     expect(s.players[s.currentPlayer].id).toBe("p2");
-    // Vòng 1: p2 → p3 → p0 → p1; vòng 2 ngược lại.
+    // Điểm: p2=11, p1=8, p0=5, p3=3 → vòng 1 xếp giảm dần, vòng 2 ngược lại.
     expect(s.setupOrder.map((i) => s.players[i].id))
-      .toEqual(["p2", "p3", "p0", "p1", "p1", "p0", "p3", "p2"]);
+      .toEqual(["p2", "p1", "p0", "p3", "p3", "p0", "p1", "p2"]);
     // Đặt nhà xong, người thắng tung (p2) tung đầu ván chính, không phải ghế đầu.
     while (s.phase === "setup") {
       const p = s.players[s.currentPlayer];
@@ -144,7 +150,7 @@ describe("tung xúc xắc quyết định lượt", () => {
     expect(s.players[s.currentPlayer].id).toBe("p2");
   });
 
-  it("hòa cao nhất thì chỉ những người hòa tung lại vòng mới", () => {
+  it("hòa cao nhất thì chỉ những người hòa tung lại, người điểm thấp vẫn xếp sau", () => {
     let s = createGame(configs(), 9);
     const round1: Record<string, [number, number]> = {
       p0: [5, 5], p1: [2, 2], p2: [6, 4], p3: [3, 3],
@@ -162,6 +168,38 @@ describe("tung xúc xắc quyết định lượt", () => {
     expect(s.rollOff?.winnerId).toBe("p0");
     expect(s.players[s.currentPlayer].id).toBe("p0");
     expect(s.rollOff?.history).toHaveLength(2);
+  });
+
+  it("tung 8 đặt trước 7, 7 đặt trước 3, không theo vòng ghế", () => {
+    let s = createGame(configs().slice(0, 3), 9);
+    // Ghế p0=3, p1=8, p2=7: thứ tự phải là p1 → p2 → p0.
+    const diceById: Record<string, [number, number]> = {
+      p0: [1, 2], p1: [5, 3], p2: [5, 2],
+    };
+    while (s.phase === "rolloff") {
+      s = rollForOrder(s, diceById[s.players[s.currentPlayer].id]);
+    }
+    expect(s.setupOrder.map((i) => s.players[i].id))
+      .toEqual(["p1", "p2", "p0", "p0", "p2", "p1"]);
+  });
+
+  it("hòa điểm ở giữa thì chỉ nhóm hòa tung lại phân thứ tự", () => {
+    let s = createGame(configs(), 9);
+    // p0=9, p1=7, p2=7, p3=4: p1/p2 hòa nhau ở vị trí 2-3.
+    const round1: Record<string, [number, number]> = {
+      p0: [5, 4], p1: [4, 3], p2: [6, 1], p3: [2, 2],
+    };
+    while (s.phase === "rolloff" && s.rollOff?.round === 1) {
+      s = rollForOrder(s, round1[s.players[s.currentPlayer].id]);
+    }
+    expect(s.phase).toBe("rolloff");
+    expect(s.rollOff?.contenders).toEqual(["p1", "p2"]);
+    // Tung lại p1=5, p2=11: vẫn chỉ phân thứ tự 2-3, không vượt p0.
+    s = rollForOrder(s, [3, 2]);
+    s = rollForOrder(s, [6, 5]);
+    expect(s.phase).toBe("setup");
+    expect(s.setupOrder.map((i) => s.players[i].id))
+      .toEqual(["p0", "p2", "p1", "p3", "p3", "p1", "p2", "p0"]);
   });
 
   it("không tung quyết định lượt được ngoài giai đoạn đầu ván", () => {

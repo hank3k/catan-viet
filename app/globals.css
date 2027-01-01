@@ -361,22 +361,183 @@ body {
   .modal-box { padding: 9px 12px; }
 }
 
-/* Xoay dọc điện thoại: trạng thái đầy ngang và gọn, thẻ người chơi nhỏ
-   cuộn ngang, chừa chỗ dưới cùng cho nút nhạc không che nhật ký. */
+/* Xoay dọc điện thoại (Redmi Note 12 Pro 4G: khung chơi khoảng 393×727):
+   toàn bộ ván vừa một màn hình, không phải kéo lên xem tài nguyên hay kéo
+   xuống bấm kết thúc lượt. Thanh trên 2 hàng gọn, thẻ người chơi là dải
+   ngang, bàn cờ co theo chiều cao còn lại, nút hành động 3 cột với nút
+   tung/kết thúc luôn thấy, nhật ký là dải mỏng dưới cùng. */
 @media (orientation: portrait) and (max-width: 640px) {
-  .game-main { padding: 8px 8px 84px; }
-  .game-header { width: 100%; gap: 6px; padding: 10px; }
-  .game-logo { font-size: 1.15rem; }
-  .game-status { flex: 1 1 100%; order: 3; font-size: 0.92rem; }
-  .ai-speed-group { order: 4; }
-  .ai-speed-label { display: none; }
-  .ai-speed-group button { padding: 4px 8px; font-size: 0.78rem; white-space: nowrap; }
-  .game-header .btn { padding: 6px 10px; font-size: 0.82rem; }
-  .player-card { min-width: 172px; padding: 8px; }
-  .player-avatar { width: 32px; height: 32px; }
-  .player-name { font-size: 0.88rem; }
-  .resource-cell-icon { width: 28px; height: 28px; }
-  .board-zoom-bar button { padding: 3px 9px; font-size: 0.78rem; }
-  .game-actions .btn { min-height: 44px; }
-  .music-player-root { transform: scale(0.82); transform-origin: bottom left; }
+  .game-main.game-main {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: 5px 6px;
+    overflow: hidden;
+  }
+  .game-header {
+    flex: none;
+    width: 100%;
+    gap: 4px 5px;
+    margin-bottom: 4px;
+    padding: 5px 7px;
+    flex-wrap: wrap;
+  }
+  .game-logo { display: none; }
+  .game-map-badge, .ai-speed-label, .ai-speed-name, .header-btn-label { display: none; }
+  .game-room-badge { font-size: 0.7rem; padding: 2px 7px; }
+  .game-status {
+    flex: 1 1 100%;
+    order: 3;
+    min-width: 0;
+    font-size: 0.8rem;
+    line-height: 1.22;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .game-dice-face { font-size: 1.2rem; }
+  .ai-speed-group { order: 2; margin-left: auto; padding: 2px; gap: 2px; }
+  .ai-speed-group button { padding: 3px 6px; font-size: 0.78rem; white-space: nowrap; }
+  .game-header .btn {
+    order: 2;
+    min-width: 32px;
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .game-grid {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* Dải người chơi ngang: tài nguyên của mình luôn trong tầm mắt */
+  .game-players { flex: none; }
+  .game-players-list { gap: 4px; padding-bottom: 2px; }
+  .game-players .player-card {
+    min-width: 164px;
+    max-width: 168px;
+    height: 88px;
+    padding: 5px 6px;
+    overflow: hidden;
+  }
+  .player-card .player-avatar { width: 24px; height: 24px; }
+  .player-color-dot { display: none; }
+  .player-name { font-size: 0.72rem; }
+  .player-suffix { display: none; }
+  .player-score { padding: 0 3px; font-size: 0.74rem; }
+  .resource-grid { margin-top: 4px; gap: 2px; }
+  .resource-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 2px 0;
+  }
+  .resource-grid .resource-cell-icon { width: 17px; height: 17px; margin: 0; }
+  .resource-grid .resource-cell-count { font-size: 0.85rem; }
+  .dev-empty, .player-counts, .player-active-line, .chip-word { display: none; }
+  .opponent-chips { margin-top: 5px; gap: 4px; font-size: 0.78rem; }
+  .opponent-chips > span { padding: 3px 8px; }
+  .player-card .mt-2 { margin-top: 4px; }
+
+  /* Bàn cờ co theo chiều cao còn lại, panel/zoom là lớp phủ */
+  .game-grid .game-board {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+  .game-board-wrap { flex: 1; min-height: 0; max-height: none; }
+  .board-inner { height: 100%; }
+  .board-inner:not(.board-zoom-100) { height: auto; }
+  .board-inner:not(.board-zoom-100) svg { height: auto; max-height: none; }
+  .game-board svg { display: block; width: 100%; height: 100%; max-height: 100%; }
+  .rolloff-panel {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    width: max-content;
+    max-width: calc(100% - 10px);
+    margin: 0;
+    padding: 4px 9px 5px;
+    background: rgba(69, 26, 3, 0.74);
+    backdrop-filter: blur(3px);
+  }
+  .rolloff-title { font-size: 0.78rem; line-height: 1.25; }
+  .rolloff-suffix, .rolloff-wait { display: none; }
+  .rolloff-chips { margin-top: 3px; gap: 4px; }
+  .rolloff-chip { padding: 1px 7px; font-size: 0.7rem; white-space: nowrap; }
+  .board-zoom-bar {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    z-index: 20;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(2, 20, 36, 0.6);
+  }
+  .board-zoom-bar span { display: none; }
+  .board-zoom-bar button { padding: 2px 8px; font-size: 0.7rem; }
+  .board-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    transform: translateX(-50%);
+    z-index: 20;
+    width: max-content;
+    max-width: calc(100% - 124px);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(2, 20, 36, 0.74);
+    font-size: 0.74rem;
+    text-align: center;
+  }
+
+  /* Hành động 3 cột: tung xúc xắc hàng đầu, kết thúc lượt hàng cuối,
+     luôn thấy cả hai mà không cần cuộn */
+  .game-actions { flex: none; gap: 4px; }
+  .actions-card { padding: 6px; }
+  .actions-title, .log-title { display: none; }
+  .actions-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .actions-grid > .action-primary:first-child { grid-column: span 3; }
+  .actions-grid > .action-primary:last-child { grid-column: span 2; }
+  .game-actions .action-primary {
+    min-height: 36px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+  .game-actions .action-btn { min-height: 40px; padding: 3px 5px; }
+  .action-btn-note, .cost-extra { display: none; }
+  .action-btn-label { font-size: 0.7rem; line-height: 1.15; }
+  .game-actions .action-btn-cost { font-size: 0.64rem; line-height: 1.2; }
+  .game-actions .cost-icon { width: 14px; height: 14px; }
+
+  /* Nhật ký dải mỏng, cuộn trong dải */
+  .log-card { flex: none; height: 56px; min-height: 0; padding: 5px 8px; }
+  .game-actions ul { max-height: none; font-size: 0.72rem; line-height: 1.35; }
+
+  /* Nút nhạc nằm góc biển trống của bàn cờ, không che nút kết thúc lượt */
+  body:has(.game-main) .music-player-root {
+    top: 214px;
+    bottom: auto;
+    left: 4px;
+    transform: scale(0.62);
+    transform-origin: top left;
+  }
+  .modal-backdrop { padding: 6px; align-items: center; }
+  .modal-box { max-height: calc(100dvh - 12px); padding: 12px 14px; }
 }

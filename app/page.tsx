@@ -90,7 +90,7 @@ function CostIcons({ cost, extra }: { cost: Partial<ResourceHand>; extra?: strin
           <span className="font-extrabold">×{cost[r]}</span>
         </span>
       ))}
-      {extra && <span>{extra}</span>}
+      {extra && <span className="cost-extra">{extra}</span>}
     </span>
   );
 }
@@ -158,10 +158,10 @@ function RulesContent() {
       </section>
       <section>
         <h3 className="font-extrabold text-amber-300">🏠 Bắt đầu ván</h3>
-        <p>Trước hết mỗi người tung 2 xúc xắc quyết định lượt: ai tung cao nhất đặt nhà
-          đầu tiên, thứ tự tiếp theo đi vòng quanh bàn; hòa cao nhất thì những người hòa
-          tung lại. Sau đó mỗi người lần lượt đặt 1 nhà + 1 đường, rồi đặt nhà + đường
-          thứ hai theo thứ tự ngược lại.
+        <p>Trước hết mỗi người tung 2 xúc xắc quyết định lượt: thứ tự đặt nhà xếp theo
+          điểm tung giảm dần (tung 8 đặt trước 7, 7 đặt trước 3); ai hòa điểm với nhau
+          thì chỉ những người hòa tung lại để phân thứ tự. Sau đó mỗi người lần lượt đặt
+          1 nhà + 1 đường, rồi đặt nhà + đường thứ hai theo thứ tự ngược lại.
           Nhà thứ hai cho bạn tài nguyên từ các ô kề nó. Nhà phải cách mọi nhà khác ít nhất 2 cạnh.</p>
       </section>
       <section>
@@ -818,7 +818,7 @@ export default function Home() {
     switch (game.phase) {
       case "rolloff": {
         const round = game.rollOff?.round ?? 1;
-        return `🎲 Tung xúc xắc quyết định lượt${round > 1 ? ` (vòng ${round}, tung lại do hòa)` : ""}: ${isMyTurn ? "đến lượt bạn tung!" : `đang chờ ${who} tung…`} Ai cao nhất đặt nhà đầu tiên.`;
+        return `🎲 Tung xúc xắc quyết định lượt${round > 1 ? ` (vòng ${round}, tung lại do hòa)` : ""}: ${isMyTurn ? "đến lượt bạn tung!" : `đang chờ ${who} tung…`} Điểm cao đặt nhà trước.`;
       }
       case "setup":
         return game.setupPhase === "settlement"
@@ -1322,7 +1322,7 @@ export default function Home() {
       className={`action-btn btn flex-col items-start gap-0.5 px-3 py-2.5 text-left ${active ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"}`}
     >
       <span className="action-btn-label font-extrabold">{label}</span>
-      <span className={`action-btn-cost text-xs font-semibold ${active ? "text-amber-900" : "text-slate-300"}`}>{cost}</span>
+      <span className={`action-btn-cost${typeof cost === "string" ? " action-btn-note" : ""} text-xs font-semibold ${active ? "text-amber-900" : "text-slate-300"}`}>{cost}</span>
     </button>
   );
 
@@ -1536,7 +1536,7 @@ export default function Home() {
               <p className="rolloff-title text-center font-extrabold text-amber-200">
                 🎲 Tung xúc xắc quyết định lượt
                 {game.rollOff.round > 1 ? ` — vòng ${game.rollOff.round} (tung lại do hòa)` : ""}
-                <span className="rolloff-suffix">{" "}· ai cao nhất đặt nhà đầu tiên</span>
+                <span className="rolloff-suffix">{" "}· điểm cao đặt nhà trước</span>
               </p>
               <div className="rolloff-chips mt-2 flex flex-wrap justify-center gap-2">
                 {game.players.map((pl) => {
@@ -1647,13 +1647,13 @@ export default function Home() {
                       : "Đủ tài nguyên xây nhà nhưng chưa có vị trí hợp lệ: nhà phải nối với đường của bạn và cách mọi nhà/thành phố khác ít nhất 2 giao điểm. Hãy xây đường vươn ra vị trí mới trước nhé."}
                 </p>
               )}
-              {actionBtn("🏰 Nâng cấp thành phố", <CostIcons cost={COSTS.city} />, canCity,
+              {actionBtn("🏰 Lên thành phố", <CostIcons cost={COSTS.city} />, canCity,
                 () => setSelection(selection === "city" ? null : "city"), effectiveSelection === "city")}
-              {actionBtn("🃏 Mua thẻ phát triển", <CostIcons cost={COSTS.devCard} extra={`· còn ${game.devDeck.length} thẻ`} />,
+              {actionBtn("🃏 Mua thẻ PT", <CostIcons cost={COSTS.devCard} extra={`· còn ${game.devDeck.length} thẻ`} />,
                 canBuyDev, () => act((s) => buyDevCard(s)))}
-              {actionBtn("⚓ Đổi với ngân hàng", "Tỷ lệ 4:1, 3:1 hoặc 2:1 tại cảng", inMain,
+              {actionBtn("⚓ Đổi ngân hàng", "Tỷ lệ 4:1, 3:1 hoặc 2:1 tại cảng", inMain,
                 () => setModal("bank"))}
-              {actionBtn("🤝 Giao dịch người chơi", "Đề xuất trao đổi tài nguyên",
+              {actionBtn("🤝 Giao dịch", "Đề xuất trao đổi tài nguyên",
                 inMain && !game.tradeOffer,
                 () => {
                   setTradeTarget(game.players.find((p) => p.id !== myId)?.id ?? "");
@@ -1661,7 +1661,7 @@ export default function Home() {
                   setTradeGet(emptyHand());
                   setModal("trade");
                 })}
-              {actionBtn("🦹 Di chuyển kẻ cướp",
+              {actionBtn("🦹 Dời kẻ cướp",
                 game.phase === "robber" && isMyTurn
                   ? "Bắt buộc dời sang ô khác (sa mạc cũng được)"
                   : "Khi ra 7 hoặc chơi Hiệp sĩ",

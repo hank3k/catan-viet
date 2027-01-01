@@ -123,10 +123,13 @@ export interface GameState {
   /** Lần tung gần nhất là quyết định lượt đầu ván hay tung trong lượt chơi. */
   lastDiceKind?: "rolloff" | "turn" | null;
   /**
-   * Tung xúc xắc quyết định lượt đầu ván: mỗi người tung 2 viên, cao nhất
-   * đặt nhà đầu tiên; hòa cao nhất thì những người hòa tung lại vòng mới.
-   * contenders: người còn tranh lượt đầu ở vòng hiện tại; rolls: kết quả
-   * vòng hiện tại; history: kết quả các vòng đã qua; winnerId khi đã chốt.
+   * Tung xúc xắc quyết định lượt đầu ván: mỗi người tung 2 viên, thứ tự đặt
+   * nhà xếp theo điểm tung giảm dần (8 đặt trước 7, 7 đặt trước 3); ai hòa
+   * điểm với nhau thì chỉ những người hòa tung lại để phân thứ tự trong nhóm.
+   * contenders: nhóm đang tung ở vòng hiện tại; rolls: kết quả vòng hiện tại;
+   * history: kết quả các vòng đã qua; winnerId khi đã chốt. rankedOrder là
+   * thứ tự đã phân định xong từ cao xuống thấp, pendingGroups là các nhóm
+   * điểm thấp hơn đang chờ, scoreById là điểm vòng đầu của mỗi người.
    */
   rollOff?: {
     round: number;
@@ -134,6 +137,9 @@ export interface GameState {
     rolls: Record<string, [number, number]>;
     history: Record<string, [number, number]>[];
     winnerId: string | null;
+    rankedOrder?: string[];
+    pendingGroups?: string[][];
+    scoreById?: Record<string, number>;
   } | null;
   /**
    * Thu hoạch của lần tung xúc xắc gần nhất, để giao diện hiện thẻ tài nguyên
@@ -596,7 +602,7 @@ export function createGame(
       mapMode === "expansion"
         ? `Ván mở rộng bắt đầu với ${n} người chơi trên đảo chính 30 ô, hai đảo nhỏ có ô vàng. Người đầu tiên đạt ${targetPoints} điểm sẽ thắng.`
         : `Ván chơi bắt đầu với ${n} người chơi.`,
-      `🎲 Tung xúc xắc quyết định lượt: ai tung cao nhất sẽ đặt nhà đầu tiên. ${players[0].name} tung trước.`,
+      `🎲 Tung xúc xắc quyết định lượt: điểm cao đặt nhà trước, xếp giảm dần. ${players[0].name} tung trước.`,
     ],
   };
 }
@@ -1030,9 +1036,9 @@ export function produceResources(s: GameState, sum: number): ProductionResult {
 }
 
 /**
- * Một người tung xúc xắc quyết định lượt đầu ván. Khi mọi người còn tranh
- * lượt đầu đã tung xong: cao nhất duy nhất thì người đó đặt nhà đầu tiên và
- * thứ tự đi tiếp theo vòng ghế; hòa cao nhất thì những người hòa tung lại.
+ * Một người tung xúc xắc quyết định lượt đầu ván. Khi nhóm đang tung đã tung
+ * xong, thứ tự đặt nhà xếp theo điểm giảm dần; nhóm nào hòa điểm thì chỉ
+ * nhóm đó tung lại để phân thứ tự, các nhóm điểm thấp hơn chờ phía sau.
  */
 export function rollForOrder(state: GameState, dice?: [number, number]): GameState {
   const s = clone(state);
@@ -1061,40 +1067,55 @@ export function rollForOrder(state: GameState, dice?: [number, number]): GameSta
     return s;
   }
 
-  const best = Math.max(
-    ...s.rollOff.contenders.map((id) => {
-      const r = s.rollOff!.rolls[id];
-      return r[0] + r[1];
-    }),
-  );
-  const leaders = s.rollOff.contenders.filter((id) => {
+  const totalOf = (id: string) => {
     const r = s.rollOff!.rolls[id];
-    return r[0] + r[1] === best;
-  });
+    return r[0] + r[1];
+  };
   s.rollOff.history.push({ ...s.rollOff.rolls });
+  // Điểm vòng đầu giữ để ghi nhật ký thứ tự; vòng tung lại chỉ phân thứ tự
+  // trong nhóm hòa, không đẩy người điểm thấp hơn lên trên.
+  if (!s.rollOff.scoreById) {
+    s.rollOff.scoreById = Object.fromEntries(
+      s.rollOff.contenders.map((id) => [id, totalOf(id)]),
+    );
+  }
+  // Gom nhóm theo điểm giảm dần, nối trước các nhóm điểm thấp đang chờ.
+  const groups: string[][] = [];
+  for (const id of [...s.rollOff.contenders].sort((a, b) => totalOf(b) - totalOf(a))) {
+    const last = groups[groups.length - 1];
+    if (last && totalOf(last[0]) === totalOf(id)) last.push(id);
+    else groups.push([id]);
+  }
+  const queue = [...groups, ...(s.rollOff.pendingGroups ?? [])];
+  const ranked = [...(s.rollOff.rankedOrder ?? [])];
+  while (queue.length && queue[0].length === 1) ranked.push(queue.shift()![0]);
+  s.rollOff.rankedOrder = ranked;
 
-  if (leaders.length > 1) {
-    const names = leaders.map((id) => playerById(s, id).name).join(", ");
+  if (queue.length) {
+    const tied = queue.shift()!;
+    const names = tied.map((id) => playerById(s, id).name).join(", ");
     s.rollOff.round += 1;
-    s.rollOff.contenders = leaders;
+    s.rollOff.contenders = tied;
+    s.rollOff.pendingGroups = queue;
     s.rollOff.rolls = {};
-    s.currentPlayer = s.players.findIndex((pl) => pl.id === leaders[0]);
-    addLog(s, `🤝 Hòa ${best} điểm giữa ${names}. Những người hòa tung lại vòng ${s.rollOff.round}.`);
+    s.currentPlayer = s.players.findIndex((pl) => pl.id === tied[0]);
+    addLog(s, `🤝 Hòa điểm giữa ${names}. Những người hòa tung lại vòng ${s.rollOff.round} để phân thứ tự.`);
     return s;
   }
 
-  const winnerId = leaders[0];
-  const winnerIndex = s.players.findIndex((pl) => pl.id === winnerId);
-  const n = s.players.length;
-  const forward = Array.from({ length: n }, (_, i) => (winnerIndex + i) % n);
+  const winnerId = ranked[0];
+  const forward = ranked.map((id) => s.players.findIndex((pl) => pl.id === id));
   s.setupOrder = [...forward, ...[...forward].reverse()];
   s.setupStep = 0;
   s.setupPhase = "settlement";
-  s.currentPlayer = winnerIndex;
+  s.currentPlayer = forward[0];
   s.phase = "setup";
   s.rollOff.winnerId = winnerId;
-  const orderNames = forward.map((i) => s.players[i].name).join(" → ");
-  addLog(s, `🏆 ${playerById(s, winnerId).name} tung cao nhất (${best}) và đặt nhà đầu tiên. Thứ tự lượt: ${orderNames}.`);
+  s.rollOff.pendingGroups = [];
+  const orderNames = ranked
+    .map((id) => `${playerById(s, id).name} (${s.rollOff!.scoreById?.[id] ?? "?"})`)
+    .join(" → ");
+  addLog(s, `🏆 ${playerById(s, winnerId).name} tung cao nhất và đặt nhà đầu tiên. Thứ tự đặt nhà theo điểm giảm dần: ${orderNames}; vòng hai ngược lại.`);
   return s;
 }
 
