@@ -1453,11 +1453,11 @@ export default function Home() {
                         ))}
                       </div>
                       {totalCards(p) > 7 && (
-                        <p className="mt-1.5 rounded-lg bg-rose-500/25 px-2 py-1 text-xs font-extrabold text-rose-100 ring-1 ring-rose-300/40">
+                        <p className="over7-warning mt-1.5 rounded-lg bg-rose-500/25 px-2 py-1 text-xs font-extrabold text-rose-100 ring-1 ring-rose-300/40">
                           ⚠️ {totalCards(p)} thẻ — ra 7 sẽ phải bỏ {Math.floor(totalCards(p) / 2)} thẻ
                         </p>
                       )}
-                      <div className="mt-2" aria-label="Thẻ phát triển của bạn">
+                      <div className="dev-in-card mt-2" aria-label="Thẻ phát triển của bạn">
                         {devCounts.length === 0 ? (
                           <p className="dev-empty text-xs font-semibold text-slate-400">🃏 Chưa có thẻ phát triển</p>
                         ) : (
@@ -1619,6 +1619,28 @@ export default function Home() {
 
         {/* Hành động + nhật ký */}
         <aside className="game-actions order-3 flex flex-col gap-3">
+          {/* Thẻ phát triển của bạn: thanh riêng đầy ngang ở màn hình dọc,
+              vì ô người chơi quá nhỏ chứa không hết các thẻ */}
+          {(devCounts.length > 0 || totalCards(me) > 7) && (
+            <div className="dev-hand-bar" aria-label="Thẻ phát triển của bạn">
+              {totalCards(me) > 7 && (
+                <span className="dev-hand-warning">⚠️ {totalCards(me)} thẻ — ra 7 bỏ {Math.floor(totalCards(me) / 2)}</span>
+              )}
+              {devCounts.map(({ type, count }) => {
+                const canPlay = type !== "victoryPoint" && isMyTurn && playable.includes(type);
+                return (
+                  <button
+                    key={type}
+                    disabled={!canPlay}
+                    onClick={() => playDev(type)}
+                    className={`dev-hand-chip ${DEV_META[type].chip} ${canPlay ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
+                  >
+                    {DEV_META[type].icon} {DEV_META[type].short} ×{count}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="actions-card card p-3">
             <h2 className="actions-title mb-2 font-extrabold">⚡ Hành động</h2>
             <div className="actions-grid grid grid-cols-2 gap-2">
