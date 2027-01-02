@@ -1612,8 +1612,7 @@ export default function Home() {
           )}
           {isMyTurn && game.phase === "robber" && (
             <p className="board-hint pb-1 pt-2 text-center font-bold text-amber-200">
-              🦹 Nhấn vào ô sáng màu để đưa kẻ cướp tới đó. Luật gốc bắt buộc dời
-              sang ô khác — không muốn chặn ai thì đưa về sa mạc hoặc ô không có nhà.
+              🦹 Nhấn ô sáng màu để đưa kẻ cướp tới đó (bắt buộc dời sang ô khác).
             </p>
           )}
         </section>

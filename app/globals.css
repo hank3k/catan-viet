@@ -274,7 +274,9 @@ body {
     background: rgba(2, 20, 36, 0.72);
     font-size: 0.74rem;
     text-align: center;
+    pointer-events: none;
   }
+  .board-hint button { pointer-events: auto; }
 
   /* Cột hành động + nhật ký: nút gọn để thấy đủ nút chính, cuộn riêng */
   .game-actions {
@@ -536,7 +538,9 @@ body {
     background: rgba(2, 20, 36, 0.74);
     font-size: 0.74rem;
     text-align: center;
+    pointer-events: none;
   }
+  .board-hint button { pointer-events: auto; }
 
   /* Hành động 3 cột: tung xúc xắc hàng đầu, kết thúc lượt hàng cuối,
      luôn thấy cả hai mà không cần cuộn */
