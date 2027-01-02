@@ -1662,19 +1662,19 @@ export default function Home() {
                 <CostIcons cost={COSTS.ship} extra={`· còn ${LIMITS.ship - countShips(game, myId)} thuyền`} />,
                 canShip, () => setSelection(selection === "ship" ? null : "ship"),
                 effectiveSelection === "ship")}
-              {actionBtn("🏠 Xây nhà", <CostIcons cost={COSTS.settlement} />, canSettlement,
-                () => setSelection(selection === "settlement" ? null : "settlement"), effectiveSelection === "settlement")}
-              {inMain && canAfford(me, COSTS.settlement) &&
-                (countBuildings(game, myId, "settlement") >= LIMITS.settlement ||
-                  validSettlementSpots(game, myId).length === 0) && (
-                <p className="col-span-2 rounded-xl bg-amber-500/15 px-3 py-2 text-sm font-semibold text-amber-200 ring-1 ring-amber-400/30">
-                  {countBuildings(game, myId, "settlement") >= LIMITS.settlement
-                    ? "Bạn đã dùng hết 5 ngôi nhà. Hãy nâng cấp một nhà thành thành phố để lấy lại một quân nhà, rồi mới xây nhà mới được."
-                    : expansion
-                      ? "Đủ tài nguyên xây nhà nhưng chưa có vị trí hợp lệ: nhà phải nối với đường hoặc tuyến thuyền của bạn và cách mọi nhà/thành phố khác ít nhất 2 giao điểm. Hãy xây đường hoặc đóng thuyền vươn ra vị trí mới trước nhé."
-                      : "Đủ tài nguyên xây nhà nhưng chưa có vị trí hợp lệ: nhà phải nối với đường của bạn và cách mọi nhà/thành phố khác ít nhất 2 giao điểm. Hãy xây đường vươn ra vị trí mới trước nhé."}
-                </p>
-              )}
+              {actionBtn("🏠 Xây nhà", <CostIcons cost={COSTS.settlement} />,
+                inMain && canAfford(me, COSTS.settlement),
+                () => {
+                  if (canSettlement) {
+                    setSelection(selection === "settlement" ? null : "settlement");
+                  } else if (countBuildings(game, myId, "settlement") >= LIMITS.settlement) {
+                    showNotice("Bạn đã dùng hết 5 ngôi nhà. Nâng cấp một nhà thành thành phố để lấy lại quân nhà rồi mới xây tiếp được.");
+                  } else {
+                    showNotice(expansion
+                      ? "Chưa có vị trí xây nhà hợp lệ: nhà phải nối với đường/thuyền của bạn và cách nhà khác ít nhất 2 giao điểm. Xây đường hoặc đóng thuyền vươn ra trước nhé."
+                      : "Chưa có vị trí xây nhà hợp lệ: nhà phải nối với đường của bạn và cách nhà khác ít nhất 2 giao điểm. Xây đường vươn ra trước nhé.");
+                  }
+                }, effectiveSelection === "settlement")}
               {actionBtn("🏰 Lên thành phố", <CostIcons cost={COSTS.city} />, canCity,
                 () => setSelection(selection === "city" ? null : "city"), effectiveSelection === "city")}
               {actionBtn("🃏 Mua thẻ PT", <CostIcons cost={COSTS.devCard} extra={`· còn ${game.devDeck.length} thẻ`} />,
