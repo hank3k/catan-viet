@@ -1660,8 +1660,16 @@ export default function Home() {
                 canRoad, () => setSelection(selection === "road" ? null : "road"), effectiveSelection === "road")}
               {expansion && actionBtn("⛵ Xây thuyền",
                 <CostIcons cost={COSTS.ship} extra={`· còn ${LIMITS.ship - countShips(game, myId)} thuyền`} />,
-                canShip, () => setSelection(selection === "ship" ? null : "ship"),
-                effectiveSelection === "ship")}
+                inMain && canAfford(me, COSTS.ship),
+                () => {
+                  if (canShip) {
+                    setSelection(selection === "ship" ? null : "ship");
+                  } else if (countShips(game, myId) >= LIMITS.ship) {
+                    showNotice("Bạn đã dùng hết 15 chiếc thuyền.");
+                  } else {
+                    showNotice("Chưa đóng thuyền được: thuyền phải nối với nhà/thành phố ven biển hoặc thuyền của bạn, không nối trực tiếp với đường. Hãy xây đường ra bờ biển rồi đặt nhà ven biển trước nhé.");
+                  }
+                }, effectiveSelection === "ship")}
               {actionBtn("🏠 Xây nhà", <CostIcons cost={COSTS.settlement} />,
                 inMain && canAfford(me, COSTS.settlement),
                 () => {
