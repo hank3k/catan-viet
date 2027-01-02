@@ -417,35 +417,61 @@ body {
     gap: 4px;
   }
 
-  /* Dải người chơi ngang: tài nguyên của mình luôn trong tầm mắt */
+  /* Mọi người chơi hiện hết trên một hàng, không cuộn ngang:
+     3-4 người chia đều bề ngang, 5-6 người xếp 3 cột 2 hàng. */
   .game-players { flex: none; }
-  .game-players-list { gap: 4px; padding-bottom: 2px; }
+  .game-players-list.game-players-list {
+    display: grid;
+    grid-template-columns: repeat(var(--player-count, 4), minmax(0, 1fr));
+    gap: 4px;
+    padding-bottom: 0;
+    overflow: visible;
+  }
+  .game-players-list[data-count="5"],
+  .game-players-list[data-count="6"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .game-players .player-card {
-    min-width: 164px;
-    max-width: 168px;
-    height: 88px;
-    padding: 5px 6px;
+    min-width: 0;
+    max-width: none;
+    height: 93px;
+    padding: 4px 5px;
     overflow: hidden;
   }
-  .player-card .player-avatar { width: 24px; height: 24px; }
+  .game-players-list[data-count="5"] .player-card,
+  .game-players-list[data-count="6"] .player-card { height: 80px; }
+  .player-card > div:first-child { flex-wrap: wrap; gap: 1px 4px; }
+  .player-card .player-avatar { width: 20px; height: 20px; order: 1; }
+  .player-card .player-score { order: 2; margin-left: auto; }
+  .player-card .player-name { order: 3; flex: 1 1 100%; }
   .player-color-dot { display: none; }
-  .player-name { font-size: 0.72rem; }
+  .player-name { font-size: 0.68rem; }
   .player-suffix { display: none; }
-  .player-score { padding: 0 3px; font-size: 0.74rem; }
-  .resource-grid { margin-top: 4px; gap: 2px; }
+  .player-score { padding: 0 3px; font-size: 0.7rem; }
+  .resource-grid { margin-top: 3px; gap: 1px; }
   .resource-cell {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 2px;
-    padding: 2px 0;
+    gap: 0;
+    padding: 1px 0;
   }
-  .resource-grid .resource-cell-icon { width: 17px; height: 17px; margin: 0; }
-  .resource-grid .resource-cell-count { font-size: 0.85rem; }
-  .dev-empty, .player-counts, .player-active-line, .chip-word { display: none; }
-  .opponent-chips { margin-top: 5px; gap: 4px; font-size: 0.78rem; }
-  .opponent-chips > span { padding: 3px 8px; }
-  .player-card .mt-2 { margin-top: 4px; }
+  .resource-grid .resource-cell-icon { width: 14px; height: 14px; margin: 0; }
+  .resource-grid .resource-cell-count { font-size: 0.72rem; line-height: 1.1; }
+  .dev-empty, .player-active-line, .chip-word { display: none; }
+  .player-card-me .player-counts { display: none; }
+  .player-counts > span:last-child { display: none; }
+  .player-card .mt-2 { margin-top: 3px; }
+  .player-card .mt-2 button { padding: 1px 5px; font-size: 0.62rem; }
+  .opponent-chips { margin-top: 4px; gap: 3px; flex-wrap: nowrap; font-size: 0.74rem; }
+  .opponent-chips > span { padding: 2px 5px; white-space: nowrap; }
+  .player-counts {
+    margin-top: 3px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    font-size: 0.58rem;
+    white-space: nowrap;
+  }
 
   /* Bàn cờ co theo chiều cao còn lại, panel/zoom là lớp phủ */
   .game-grid .game-board {

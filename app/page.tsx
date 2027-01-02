@@ -1419,14 +1419,14 @@ export default function Home() {
       <div className="game-grid grid gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
         {/* Danh sách người chơi */}
         <aside className="game-players order-1">
-          <div className="game-players-list flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+          <div className="game-players-list flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible" data-count={game.players.length} style={{ "--player-count": game.players.length } as React.CSSProperties}>
             {game.players.map((p, idx) => {
               const sc = scoreOf(game, p.id);
               const active = idx === game.currentPlayer && game.phase !== "gameover";
               return (
                 <div
                   key={p.id}
-                  className={`player-card card min-w-[235px] flex-1 p-3 lg:min-w-0 ${p.id === myId ? "max-lg:order-first" : ""} ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
+                  className={`player-card card min-w-[235px] flex-1 p-3 lg:min-w-0 ${p.id === myId ? "player-card-me max-lg:order-first" : ""} ${active ? "!bg-amber-400/20 ring-2 !ring-amber-400" : ""}`}
                 >
                   <div className="flex items-center gap-2">
                     <Avatar avatar={p.avatar} label={`Ảnh đại diện của ${p.name}`} className="player-avatar h-10 w-10" />
