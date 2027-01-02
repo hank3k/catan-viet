@@ -1510,12 +1510,12 @@ export default function Home() {
                   <div className="player-counts mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-slate-200">
                     <span>🏠 {countBuildings(game, p.id, "settlement")}</span>
                     <span>🏰 {countBuildings(game, p.id, "city")}</span>
-                    <span>🛤️ {countRoads(game, p.id)}</span>
+                    <span title={sc.hasLongestRoad ? "Đang giữ Đường dài nhất +2 điểm" : undefined}>🛤️ {countRoads(game, p.id)}{sc.hasLongestRoad ? "★" : ""}</span>
                     {expansion && <span>⛵ {countShips(game, p.id)}</span>}
-                    <span>⚔️ {p.knightsPlayed}</span>
+                    <span className={sc.hasLargestArmy ? "counts-knights has-army" : "counts-knights"} title={sc.hasLargestArmy ? "Đang giữ Đội quân lớn nhất +2 điểm" : undefined}>⚔️ {p.knightsPlayed}{sc.hasLargestArmy ? "★" : ""}</span>
                   </div>
                   {(sc.hasLongestRoad || sc.hasLargestArmy) && (
-                    <div className="mt-1.5 flex flex-wrap gap-1 text-xs font-extrabold">
+                    <div className="achievement-in-card mt-1.5 flex flex-wrap gap-1 text-xs font-extrabold">
                       {sc.hasLongestRoad && <span className="rounded-full bg-sky-500/30 px-2 py-0.5 ring-1 ring-sky-300/50">🛤️ Đường dài nhất ({sc.longestRoadLength})</span>}
                       {sc.hasLargestArmy && <span className="rounded-full bg-rose-500/30 px-2 py-0.5 ring-1 ring-rose-300/50">⚔️ Đội quân lớn nhất</span>}
                     </div>

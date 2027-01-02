@@ -671,3 +671,12 @@ body {
     white-space: nowrap;
   }
 }
+
+/* Dọc: huy hiệu thành tựu chỉ hiện trên thanh thẻ dưới thanh cá nhân,
+   không lặp lại trong ô người chơi (tránh vệt màu bị cắt ở đáy ô) */
+@media (orientation: portrait) and (max-width: 640px) {
+  .achievement-in-card { display: none; }
+}
+@media (orientation: portrait) and (max-width: 640px) {
+  .player-counts > span.counts-knights.has-army { display: inline; }
+}
