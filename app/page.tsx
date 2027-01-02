@@ -1294,6 +1294,7 @@ export default function Home() {
     canAfford(me, COSTS.city) && validCitySpots(game, myId).length > 0;
   const canBuyDev = inMain && game.devDeck.length > 0 && canAfford(me, COSTS.devCard);
   const playable = playableDevCards(game, myId);
+  const myScore = scoreOf(game, myId);
   const devCounts = (Object.keys(DEV_LABEL) as DevCardType[]).map((type) => ({
     type, count: me.devCards.filter((c) => c.type === type).length,
   })).filter((d) => d.count > 0);
@@ -1529,6 +1530,34 @@ export default function Home() {
           </p>
         </aside>
 
+          {/* Thẻ phát triển của bạn: thanh riêng đầy ngang ở màn hình dọc,
+              vì ô người chơi quá nhỏ chứa không hết các thẻ */}
+          {(devCounts.length > 0 || totalCards(me) > 7 || myScore.hasLongestRoad || myScore.hasLargestArmy) && (
+            <div className="dev-hand-bar" aria-label="Thẻ phát triển của bạn">
+              {totalCards(me) > 7 && (
+                <span className="dev-hand-warning">⚠️ {totalCards(me)} thẻ — ra 7 bỏ {Math.floor(totalCards(me) / 2)}</span>
+              )}
+              {myScore.hasLongestRoad && (
+                <span className="dev-hand-chip dev-hand-achievement">🛤️ Đường dài nhất ({myScore.longestRoadLength}) +2⭐</span>
+              )}
+              {myScore.hasLargestArmy && (
+                <span className="dev-hand-chip dev-hand-achievement">⚔️ Đội quân lớn nhất +2⭐</span>
+              )}
+              {devCounts.map(({ type, count }) => {
+                const canPlay = type !== "victoryPoint" && isMyTurn && playable.includes(type);
+                return (
+                  <button
+                    key={type}
+                    disabled={!canPlay}
+                    onClick={() => playDev(type)}
+                    className={`dev-hand-chip ${DEV_META[type].chip} ${canPlay ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
+                  >
+                    {DEV_META[type].icon} {DEV_META[type].short} ×{count}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         {/* Bàn cờ */}
         <section className="game-board card order-2 p-2 sm:p-3">
           {game.phase === "rolloff" && game.rollOff && (
@@ -1619,28 +1648,6 @@ export default function Home() {
 
         {/* Hành động + nhật ký */}
         <aside className="game-actions order-3 flex flex-col gap-3">
-          {/* Thẻ phát triển của bạn: thanh riêng đầy ngang ở màn hình dọc,
-              vì ô người chơi quá nhỏ chứa không hết các thẻ */}
-          {(devCounts.length > 0 || totalCards(me) > 7) && (
-            <div className="dev-hand-bar" aria-label="Thẻ phát triển của bạn">
-              {totalCards(me) > 7 && (
-                <span className="dev-hand-warning">⚠️ {totalCards(me)} thẻ — ra 7 bỏ {Math.floor(totalCards(me) / 2)}</span>
-              )}
-              {devCounts.map(({ type, count }) => {
-                const canPlay = type !== "victoryPoint" && isMyTurn && playable.includes(type);
-                return (
-                  <button
-                    key={type}
-                    disabled={!canPlay}
-                    onClick={() => playDev(type)}
-                    className={`dev-hand-chip ${DEV_META[type].chip} ${canPlay ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
-                  >
-                    {DEV_META[type].icon} {DEV_META[type].short} ×{count}
-                  </button>
-                );
-              })}
-            </div>
-          )}
           <div className="actions-card card p-3">
             <h2 className="actions-title mb-2 font-extrabold">⚡ Hành động</h2>
             <div className="actions-grid grid grid-cols-2 gap-2">

@@ -647,3 +647,27 @@ body {
   .log-card { height: 44px; padding: 4px 8px; }
   .game-actions ul { font-size: 0.68rem; line-height: 1.3; }
 }
+
+/* Thanh thẻ phát triển nằm giữa thanh cá nhân và bàn cờ ở màn hình dọc */
+@media (orientation: portrait) and (max-width: 640px) {
+  .dev-hand-bar { order: 2; flex: none; }
+  .game-grid .game-board { order: 3; }
+  .game-actions { order: 4; }
+}
+
+/* Dọc: nút nhạc lên góc trống thanh trên, không che thanh thẻ/bàn cờ;
+   huy hiệu thành tựu nằm cùng thanh thẻ phát triển */
+@media (orientation: portrait) and (max-width: 640px) {
+  body:has(.game-main) .music-player-root {
+    top: 7px;
+    bottom: auto;
+    left: 5px;
+    transform: scale(0.55);
+    transform-origin: top left;
+  }
+  .dev-hand-achievement {
+    align-self: center;
+    background: rgba(14, 116, 233, 0.45);
+    white-space: nowrap;
+  }
+}
