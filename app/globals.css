@@ -434,17 +434,25 @@ body {
   .game-players .player-card {
     min-width: 0;
     max-width: none;
-    height: 93px;
+    height: 104px;
     padding: 4px 5px;
     overflow: hidden;
   }
   .game-players-list[data-count="5"] .player-card,
-  .game-players-list[data-count="6"] .player-card { height: 80px; }
+  .game-players-list[data-count="6"] .player-card { height: 90px; }
   .player-card > div:first-child { flex-wrap: wrap; gap: 1px 4px; }
   .player-card .player-avatar { width: 20px; height: 20px; order: 1; }
-  .player-card .player-score { order: 2; margin-left: auto; }
-  .player-card .player-name { order: 3; flex: 1 1 100%; }
-  .player-color-dot { display: none; }
+  .player-card .player-color-dot {
+    display: block;
+    width: 11px;
+    height: 11px;
+    order: 2;
+    align-self: center;
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+  }
+  .player-card .player-score { order: 3; margin-left: auto; }
+  .player-card .player-name { order: 4; flex: 1 1 100%; }
   .player-name { font-size: 0.68rem; }
   .player-suffix { display: none; }
   .player-score { padding: 0 3px; font-size: 0.7rem; }
@@ -459,7 +467,6 @@ body {
   .resource-grid .resource-cell-icon { width: 14px; height: 14px; margin: 0; }
   .resource-grid .resource-cell-count { font-size: 0.72rem; line-height: 1.1; }
   .dev-empty, .player-active-line, .chip-word { display: none; }
-  .player-card-me .player-counts { display: none; }
   .player-counts > span:last-child { display: none; }
   .player-card .mt-2 { margin-top: 3px; }
   .player-card .mt-2 button { padding: 1px 5px; font-size: 0.62rem; }
