@@ -617,3 +617,33 @@ body {
     white-space: nowrap;
   }
 }
+
+/* Dọc: thu gọn khu hành động/nhật ký, nhường chiều cao cho thanh cá nhân
+   và bàn cờ, vẫn vừa một màn hình không kéo lên xuống */
+@media (orientation: portrait) and (max-width: 640px) {
+  .game-header { padding: 4px 7px; }
+  .game-status { font-size: 0.78rem; }
+  .game-players .player-card { height: 118px; padding: 6px 7px; }
+  .game-players-list[data-count="5"] .player-card,
+  .game-players-list[data-count="6"] .player-card { height: 104px; }
+  .player-card .player-avatar { width: 22px; height: 22px; }
+  .player-card .player-color-dot { width: 11px; height: 11px; }
+  .player-name { font-size: 0.74rem; }
+  .player-score { font-size: 0.72rem; padding: 1px 4px; }
+  .resource-grid { margin-top: 5px; gap: 2px; }
+  .resource-grid .resource-cell-icon { width: 18px; height: 18px; }
+  .resource-grid .resource-cell-count { font-size: 0.88rem; }
+  .opponent-chips { margin-top: 6px; font-size: 0.85rem; }
+  .opponent-chips > span { padding: 3px 7px; }
+  .player-counts { margin-top: 5px; font-size: 0.7rem; gap: 6px; }
+
+  .actions-card { padding: 5px; }
+  .actions-grid { gap: 3px; }
+  .game-actions .action-primary { min-height: 33px; font-size: 0.9rem; }
+  .game-actions .action-btn { min-height: 38px; padding: 2px 5px; }
+  .action-btn-label { font-size: 0.68rem; }
+  .game-actions .action-btn-cost { font-size: 0.6rem; }
+  .game-actions .cost-icon { width: 12px; height: 12px; }
+  .log-card { height: 44px; padding: 4px 8px; }
+  .game-actions ul { font-size: 0.68rem; line-height: 1.3; }
+}
